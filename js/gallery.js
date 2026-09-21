@@ -408,18 +408,25 @@ export class GalleryExperience {
         loadOne(MODEL_URLS.jog)
       ]);
 
-      // Store all rooms
+      // Store all rooms with per-room configuration
       this.rooms = {
         room: room.scene,
         dining: dining.scene,
         art: art.scene,
         round: round.scene
       };
+      // Configure room-specific settings
+      this.roomConfigs = {
+        room: { alternate: false },
+        dining: { alternate: false },
+        art: { alternate: false },
+        round: { alternate: true }
+      };
       this.roomDefault = room.scene;
-      this.setupRoom(room.scene);
-      this.setupRoom(dining.scene);
-      this.setupRoom(art.scene);
-      this.setupRoom(round.scene);
+      this.setupRoom(room.scene, this.roomConfigs.room);
+      this.setupRoom(dining.scene, this.roomConfigs.dining);
+      this.setupRoom(art.scene, this.roomConfigs.art);
+      this.setupRoom(round.scene, this.roomConfigs.round);
       this.setupEarth(earth);
       this.setupPlayer(walk, jog, greeting);
       this.createProjectFrames();
@@ -436,7 +443,7 @@ export class GalleryExperience {
     }
   }
 
-  setupRoom(room, { alternate = false, anchor = null } = {}) {
+  setupRoom(room, { alternate = false } = {}) {
     if (!room.userData.lancySourceTransform) {
       room.userData.lancySourceTransform = {
         position: room.position.toArray(),
@@ -638,15 +645,15 @@ export class GalleryExperience {
     this.frameGroups.forEach((group) => this.scene.remove(group));
     this.frameGroups = [];
 
-    // Toggle room visibility
-    Object.entries(this.rooms).forEach(([name, room]) => {
-      room.visible = (name === this.sceneNames[this.currentSceneIndex]);
-    });
-
-    // Advance to next scene
+    // Advance to next scene FIRST
     this.currentSceneIndex = (this.currentSceneIndex + 1) % this.sceneNames.length;
     const nextSceneName = this.sceneNames[this.currentSceneIndex];
     const nextRoom = this.rooms[nextSceneName];
+
+    // Then toggle visibility based on NEW index
+    Object.entries(this.rooms).forEach(([name, room]) => {
+      room.visible = (name === nextSceneName);
+    });
 
     // Update room reference and bounds
     this.room = nextRoom;
