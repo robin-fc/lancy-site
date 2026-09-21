@@ -563,7 +563,8 @@ export class GalleryExperience {
     this.greetingModel.visible = true;
     this.slowModel.visible = false;
     this.jogModel.visible = false;
-    this.player.position.set(-7.15, 1.12, 3.36);
+    // Start at center of the default room (room_diorama)
+    this.player.position.set(0, this.floorLevel + 0.4, 0);
     this.scene.add(this.player);
 
     this.greetingMixer = new THREE.AnimationMixer(this.greetingModel);
