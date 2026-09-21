@@ -423,7 +423,10 @@ export class GalleryExperience {
         round: { alternate: true }
       };
       this.roomDefault = room.scene;
+      // Setup default room FIRST and store its floor level
       this.setupRoom(room.scene, this.roomConfigs.room);
+      this.defaultFloorLevel = this.floorLevel;
+      // Setup other rooms (their floor levels will be stored in userData)
       this.setupRoom(dining.scene, this.roomConfigs.dining);
       this.setupRoom(art.scene, this.roomConfigs.art);
       this.setupRoom(round.scene, this.roomConfigs.round);
@@ -564,7 +567,7 @@ export class GalleryExperience {
     this.slowModel.visible = false;
     this.jogModel.visible = false;
     // Start at center of the default room (room_diorama)
-    this.player.position.set(0, this.floorLevel + 0.4, 0);
+    this.player.position.set(0, this.defaultFloorLevel + 0.4, 0);
     this.scene.add(this.player);
 
     this.greetingMixer = new THREE.AnimationMixer(this.greetingModel);
