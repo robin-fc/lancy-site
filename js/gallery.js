@@ -489,6 +489,18 @@ export class GalleryExperience {
       ? (getMaterialBounds(room, "Floor_baked").isEmpty() ? room.userData.roomBounds.min.y : getMaterialBounds(room, "Floor_baked").max.y)
       : room.userData.roomBounds.min.y + clamp(room.userData.roomBounds.getSize(new THREE.Vector3()).y * 0.17, 0.72, 0.9);
 
+    // Also set instance properties for immediate use by createProjectFrames()
+    this.room = room;
+    this.roomBounds = room.userData.roomBounds;
+    this.floorLevel = room.userData.floorLevel;
+    const roomSize = this.roomBounds.getSize(new THREE.Vector3());
+    this.walkBounds = {
+      minX: this.roomBounds.min.x + Math.min(1.4, roomSize.x * 0.08),
+      maxX: this.roomBounds.max.x - Math.min(1.4, roomSize.x * 0.08),
+      minZ: this.roomBounds.min.z + Math.min(1.4, roomSize.z * 0.08),
+      maxZ: this.roomBounds.max.z - Math.min(1.4, roomSize.z * 0.08)
+    };
+
     // Only add current room to scene, hide others
     this.scene.add(room);
     Object.values(this.rooms).forEach(r => {
