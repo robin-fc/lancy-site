@@ -503,9 +503,11 @@ export class GalleryExperience {
 
     // Only add current room to scene, hide others
     this.scene.add(room);
-    Object.values(this.rooms).forEach(r => {
-      if (r !== room) r.visible = false;
-    });
+    // Note: Don't hide other rooms here - only the default room should be visible initially.
+    // Visibility toggling is handled by switchScene().
+    if (room !== this.roomDefault) {
+      room.visible = false;
+    }
   }
 
   setupEarth(gltf) {
