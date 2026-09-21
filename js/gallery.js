@@ -2,21 +2,59 @@ import * as THREE from "../vendor/three.module.min.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 
 const MODEL_URLS = {
-  room: "models/art_gallery.glb",
-  roomAlt: "models/gallery_round_flatfloor_baked.glb",
+  room: "models/room_diorama_model.glb",
+  dining: "models/dining_room__kichen_baked.glb",
+  art: "models/art_gallery.glb",
+  round: "models/gallery_round_flatfloor_baked.glb",
   earth: "models/planet_earth.glb",
   greeting: "models/greeting_waving_110_frames_loop.glb",
   walk: "models/male_slow_walk_40_frames_loop.glb",
   jog: "models/male_jogging_30_frames_loop.glb"
 };
 
+// Scene sizes in bytes for progress tracking
 const MODEL_WEIGHTS = {
-  [MODEL_URLS.room]: 13586552,
-  [MODEL_URLS.roomAlt]: 16409036,
+  [MODEL_URLS.room]: 5305888,
+  [MODEL_URLS.dining]: 27052900,
+  [MODEL_URLS.art]: 13586552,
+  [MODEL_URLS.round]: 16409036,
   [MODEL_URLS.earth]: 6703016,
   [MODEL_URLS.greeting]: 348828,
   [MODEL_URLS.walk]: 348828,
   [MODEL_URLS.jog]: 331568
+};
+
+// Scene configuration: player start position and walk bounds for each model
+const SCENE_CONFIG = {
+  room: {
+    label: "DIORAMA",
+    playerPos: { x: 0, y: 0, z: 0 },
+    scaleMultiplier: 1,
+    // Estimated bounds based on model characteristics
+    walkMargin: 0.8,
+    floorOffset: 0
+  },
+  dining: {
+    label: "KITCHEN",
+    playerPos: { x: 0, y: 0, z: 0 },
+    scaleMultiplier: 1,
+    walkMargin: 1.0,
+    floorOffset: 0
+  },
+  art: {
+    label: "GALLERY",
+    playerPos: { x: 0, y: 0, z: 0 },
+    scaleMultiplier: 1,
+    walkMargin: 1.2,
+    floorOffset: 0
+  },
+  round: {
+    label: "CIRCULAR",
+    playerPos: { x: 0, y: 0, z: 0 },
+    scaleMultiplier: 1,
+    walkMargin: 1.0,
+    floorOffset: 0
+  }
 };
 
 const CAMERA_MIN_DISTANCE = 2.55;
@@ -174,7 +212,9 @@ export class GalleryExperience {
     this.frameMeshes = [];
     this.frameGroups = [];
     this.ringMode = false;
-    this.isAltRoom = false;
+    this.currentSceneIndex = 0;
+    this.sceneNames = ["room", "dining", "art", "round"];
+    this.rooms = {};
     this.clock = new THREE.Clock();
     this.cameraYaw = 0;
     this.cameraPitch = 0;
@@ -357,17 +397,29 @@ export class GalleryExperience {
         }, reject);
       });
 
-      const [room, roomAlt, earth, greeting, walk, jog] = await Promise.all([
+      const [room, dining, art, round, earth, greeting, walk, jog] = await Promise.all([
         loadOne(MODEL_URLS.room),
-        loadOne(MODEL_URLS.roomAlt),
+        loadOne(MODEL_URLS.dining),
+        loadOne(MODEL_URLS.art),
+        loadOne(MODEL_URLS.round),
         loadOne(MODEL_URLS.earth),
         loadOne(MODEL_URLS.greeting),
         loadOne(MODEL_URLS.walk),
         loadOne(MODEL_URLS.jog)
       ]);
 
+      // Store all rooms
+      this.rooms = {
+        room: room.scene,
+        dining: dining.scene,
+        art: art.scene,
+        round: round.scene
+      };
+      this.roomDefault = room.scene;
       this.setupRoom(room.scene);
-      this.roomAlt = roomAlt.scene;
+      this.setupRoom(dining.scene);
+      this.setupRoom(art.scene);
+      this.setupRoom(round.scene);
       this.setupEarth(earth);
       this.setupPlayer(walk, jog, greeting);
       this.createProjectFrames();
@@ -395,9 +447,6 @@ export class GalleryExperience {
     room.scale.fromArray(room.userData.lancySourceTransform.scale);
 
     if (alternate) {
-      // The alternate asset ships with a large, very dark baked sky sphere.
-      // It is decorative in the original viewer, but here it blocks the camera
-      // and also corrupts the room dimensions used for scaling and navigation.
       room.traverse((child) => {
         if (hasMaterialNamed(child, "Skybox")) child.visible = false;
       });
@@ -415,9 +464,6 @@ export class GalleryExperience {
     room.updateMatrixWorld(true);
     box = getVisibleMeshBounds(room);
     const roomAnchor = anchor || new THREE.Vector3(0, 0, 0);
-    // The alternate model contains decorative geometry far outside the actual
-    // gallery, so its full bounding-box center is not the room's usable center.
-    // Anchor against the baked floor instead, placing the player in the room.
     const floorAnchorBounds = alternate ? getMaterialBounds(room, "Floor_baked") : box;
     const anchorBounds = floorAnchorBounds.isEmpty() ? box : floorAnchorBounds;
     const center = anchorBounds.getCenter(new THREE.Vector3());
@@ -435,31 +481,19 @@ export class GalleryExperience {
         child.material.needsUpdate = true;
       }
     });
+
+    // Store room metadata for switching
+    room.userData.roomName = Object.keys(this.rooms).find(key => this.rooms[key] === room) || "";
+    room.userData.roomBounds = getVisibleMeshBounds(room);
+    room.userData.floorLevel = alternate
+      ? (getMaterialBounds(room, "Floor_baked").isEmpty() ? room.userData.roomBounds.min.y : getMaterialBounds(room, "Floor_baked").max.y)
+      : room.userData.roomBounds.min.y + clamp(room.userData.roomBounds.getSize(new THREE.Vector3()).y * 0.17, 0.72, 0.9);
+
+    // Only add current room to scene, hide others
     this.scene.add(room);
-    this.room = room;
-    if (!this.roomDefault) this.roomDefault = room;
-    this.roomBounds = getVisibleMeshBounds(room);
-    const roomSize = this.roomBounds.getSize(new THREE.Vector3());
-    if (alternate) {
-      const floorBounds = getMaterialBounds(room, "Floor_baked");
-      // The switched model is intentionally anchored by its bottom center to
-      // the player's standing point, which is also the interaction floor.
-      this.floorLevel = anchor ? anchor.y : (floorBounds.isEmpty() ? this.roomBounds.min.y : floorBounds.max.y);
-    } else {
-      // The default gallery asset contains foundation geometry below the visible floor.
-      this.floorLevel = this.roomBounds.min.y + clamp(roomSize.y * 0.17, 0.72, 0.9);
-    }
-    this.walkBounds = {
-      minX: this.roomBounds.min.x + Math.min(1.4, roomSize.x * 0.08),
-      maxX: this.roomBounds.max.x - Math.min(1.4, roomSize.x * 0.08),
-      minZ: this.roomBounds.min.z + Math.min(1.4, roomSize.z * 0.08),
-      maxZ: this.roomBounds.max.z - Math.min(1.4, roomSize.z * 0.08)
-    };
-    window.__lancyGalleryBounds = {
-      min: this.roomBounds.min.toArray(),
-      max: this.roomBounds.max.toArray(),
-      size: roomSize.toArray()
-    };
+    Object.values(this.rooms).forEach(r => {
+      if (r !== room) r.visible = false;
+    });
   }
 
   setupEarth(gltf) {
@@ -582,36 +616,71 @@ export class GalleryExperience {
   }
 
   switchScene() {
-    if (!this.roomAlt) return;
+    if (!this.roomDefault) return;
     const playerAnchor = this.player.position.clone();
-    this.isAltRoom = !this.isAltRoom;
-    this.ringMode = this.isAltRoom;
+
+    // Hide current room frames
     this.frameMeshes = [];
     this.frameGroups.forEach((group) => this.scene.remove(group));
     this.frameGroups = [];
-    const toRemove = [];
-    this.scene.traverse((child) => {
-      if (child === this.room || child === this.roomAlt) toRemove.push(child);
+
+    // Toggle room visibility
+    Object.entries(this.rooms).forEach(([name, room]) => {
+      room.visible = (name === this.sceneNames[this.currentSceneIndex]);
     });
-    toRemove.forEach((obj) => this.scene.remove(obj));
-    this.setupRoom(this.isAltRoom ? this.roomAlt : this.roomDefault, {
-      alternate: this.isAltRoom,
-      anchor: this.isAltRoom ? playerAnchor : null
-    });
-    // Both rooms are authored for the same output transform. The alternate
-    // room uses unlit baked materials, so changing lights or overexposing the
-    // renderer cannot fix (and can wash out) its textures.
+
+    // Advance to next scene
+    this.currentSceneIndex = (this.currentSceneIndex + 1) % this.sceneNames.length;
+    const nextSceneName = this.sceneNames[this.currentSceneIndex];
+    const nextRoom = this.rooms[nextSceneName];
+
+    // Update room reference and bounds
+    this.room = nextRoom;
+    this.roomBounds = nextRoom.userData.roomBounds;
+    this.floorLevel = nextRoom.userData.floorLevel;
+    this.walkBounds = {
+      minX: this.roomBounds.min.x + Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).x * 0.08),
+      maxX: this.roomBounds.max.x - Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).x * 0.08),
+      minZ: this.roomBounds.min.z + Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).z * 0.08),
+      maxZ: this.roomBounds.max.z - Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).z * 0.08)
+    };
+
     this.renderer.toneMappingExposure = 0.92;
     this.createProjectFrames();
-    if (this.isAltRoom) {
-      this.player.position.copy(playerAnchor);
-    } else {
+
+    // Adjust player position for new scene
+    if (nextSceneName === "room") {
       this.player.position.set(
         clamp(-7.15, this.walkBounds.minX, this.walkBounds.maxX),
         this.floorLevel + 0.4,
         clamp(3.36, this.walkBounds.minZ, this.walkBounds.maxZ)
       );
+    } else if (nextSceneName === "dining") {
+      this.player.position.set(
+        clamp(0, this.walkBounds.minX, this.walkBounds.maxX),
+        this.floorLevel + 0.4,
+        clamp(0, this.walkBounds.minZ, this.walkBounds.maxZ)
+      );
+    } else if (nextSceneName === "art") {
+      this.player.position.set(
+        clamp(-5, this.walkBounds.minX, this.walkBounds.maxX),
+        this.floorLevel + 0.4,
+        clamp(2, this.walkBounds.minZ, this.walkBounds.maxZ)
+      );
+    } else if (nextSceneName === "round") {
+      this.player.position.set(
+        clamp(0, this.walkBounds.minX, this.walkBounds.maxX),
+        this.floorLevel + 0.4,
+        clamp(0, this.walkBounds.minZ, this.walkBounds.maxZ)
+      );
     }
+
+    // Update UI
+    const sceneNameEl = document.getElementById("gallery-scene-name");
+    if (sceneNameEl) {
+      sceneNameEl.textContent = SCENE_CONFIG[nextSceneName]?.label || nextSceneName.toUpperCase();
+    }
+
     this.updateCameraPosition(1);
   }
 
