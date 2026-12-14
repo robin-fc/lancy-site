@@ -8,18 +8,18 @@ Lancy（兰心）AI 实验室个人作品站。首页由 3D 工作台、全息�
 
 | 项目 | 链接 | 说明 |
 |------|------|------|
-| 📄 AI 简历助手 | [resume.lancy.site](https://resume.lancy.site) | JD 匹配、ATS 检查与简历改写 |
-| 🛒 电商生视频 | [ecommerce.lancy.site](https://ecommerce.lancy.site) | 商品短视频 AI 生成 |
-| 📝 公众号优化 | [blog.lancy.site](https://blog.lancy.site) | 公众号内容创作工具 |
-| 📈 AI 选股器 | [stock.lancy.site](https://stock.lancy.site) | AI 驱动的智能选股平台 |
-| 🎨 AI 海报生成 | [poster.lancy.site](https://poster.lancy.site) | 输入文案自动生成精美海报 |
-| 📈 AI 量化交易 | [quant.lancy.site](https://quant.lancy.site) | 基于 AI 的量化交易系统 |
+| 📄 简历工作台 | [resume.lancy.site](https://resume.lancy.site) | 简历编辑、本地关键词与 ATS 检查 |
+| 🛒 商品视频制作台 | [ecommerce.lancy.site](https://ecommerce.lancy.site) | 脚本、镜头素材与本地静音视频导出 |
+| 📝 墨刻公众号排版 | [blog.lancy.site](https://blog.lancy.site) | Markdown / 富文本排版与微信复制 |
+| 📈 A 股研究台 | [stock.lancy.site](https://stock.lancy.site) | 历史日线、指标筛选与本地研究笔记 |
+| 🎨 拾光海报 | [poster.lancy.site](https://poster.lancy.site) | 模板编辑与 PNG / SVG 导出 |
+| 📈 量化研究与回测 | [quant.lancy.site](https://quant.lancy.site) | 现货做多策略的本地历史回测 |
 
 ## SEO / AI 搜索优化
 
 ### 已配置
 - `robots.txt` — 允许所有爬虫抓取
-- `sitemap.xml` — XML 站点地图（包含所有子站点）
+- `sitemap.xml` — 主域名的首页与数字星球；子域名由各自站点地图提交
 - `index.html` — 完整 meta 标签 + Open Graph + Twitter Card + JSON-LD 结构化数据
 - 语义化 HTML、主导航和静态项目链接，WebGL 不可用时展示预渲染画面
 
@@ -52,7 +52,7 @@ Lancy（兰心）AI 实验室个人作品站。首页由 3D 工作台、全息�
 在 `js/projects.js` 中新增项目配置，包括名称、链接、缩略图、功能、星球坐标和地点圈尺寸。页面会自动生成首页卡片、星球地点与底部实验索引。
 
 添加后同步更新：
-1. `sitemap.xml` — 新增 `<url>` 条目
+1. 新项目所在子站的 sitemap；主站 `sitemap.xml` 仅列出主域名页面
 2. `README.md` — 更新项目表格
 3. `index.html` 和 `planet.html` — 更新 JSON-LD 的 `ItemList` 与静态链接
 
