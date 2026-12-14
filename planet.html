@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#041018">
+  <title>Lancy · 兰心 AI 实验室</title>
+  <meta name="description" content="Lancy 兰心 AI 实验室，以数字星球连接 AI 简历、内容创作、视觉生成、智能选股与量化研究等持续生长的个人实验。">
+  <meta name="keywords" content="Lancy,兰心,AI实验室,AI简历助手,AI视频生成,AI选股器,AI海报生成,量化交易,AI工具">
+  <meta name="author" content="Lancy">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://lancy.site/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lancy.site/">
+  <meta property="og:title" content="Lancy · 兰心 AI 实验室">
+  <meta property="og:description" content="一颗连接个人 AI 实验与作品的数字星球。">
+  <meta property="og:image" content="https://lancy.site/images/og-image.png">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:site_name" content="Lancy AI Lab">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Lancy · 兰心 AI 实验室">
+  <meta name="twitter:description" content="探索内容创作、投资研究、视觉生成与个人效率的 AI 实验。">
+  <meta name="twitter:image" content="https://lancy.site/images/og-image.png">
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='none' stroke='%2354edf5' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%23ffa65a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.min.js"
+    }
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "Lancy · 兰心 AI 实验室",
+    "url": "https://lancy.site/",
+    "description": "个人 AI 实验与作品集合",
+    "author": {"@type":"Person","name":"Lancy","url":"https://github.com/robin-fc"}
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "name": "Lancy AI 实验列表",
+    "itemListElement": [
+      {"@type":"SoftwareApplication","position":1,"name":"AI 简历助手","url":"https://resume.lancy.site"},
+      {"@type":"SoftwareApplication","position":2,"name":"电商生视频","url":"https://ecommerce.lancy.site"},
+      {"@type":"SoftwareApplication","position":3,"name":"公众号优化","url":"https://blog.lancy.site"},
+      {"@type":"SoftwareApplication","position":4,"name":"AI 选股器","url":"https://stock.lancy.site"},
+      {"@type":"SoftwareApplication","position":5,"name":"AI 海报生成","url":"https://poster.lancy.site"},
+      {"@type":"SoftwareApplication","position":6,"name":"AI 量化交易","url":"https://quant.lancy.site"}
+    ]
+  }
+  </script>
+</head>
+<body>
+  <div class="app" id="app" data-state="idle">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Lancy 兰心 AI 实验室首页">
+        <span class="brand-name">LANCY</span>
+        <span class="brand-sub">兰心 · ARTIFICIAL INTELLIGENCE LAB</span>
+      </a>
+      <div class="system-status" aria-label="系统在线">
+        <span class="status-copy">SYSTEM / ONLINE</span>
+        <span class="status-light"></span>
+        <time id="clock">UTC+8 / --:--:--</time>
+      </div>
+    </header>
+
+    <main class="lab" id="lab">
+      <div class="scene" id="scene" aria-hidden="true">
+        <img class="planet-poster" src="images/planet-preview.webp" width="900" height="900" fetchpriority="high" alt="">
+      </div>
+
+      <section class="intro-panel" aria-labelledby="main-heading">
+        <span class="eyebrow">LANCY / AI LAB</span>
+        <h1 id="main-heading"><span>兰心</span> AI 实验室</h1>
+        <p class="intro-lead">一颗连接个人 AI 实验与作品的数字星球。</p>
+        <p class="intro-author">Lancy，独立开发者与 AI 实践者。这里收集关于内容创作、投资研究、视觉生成与个人效率的实验，每一处坐标都是一个持续生长的作品。</p>
+        <div class="intro-actions">
+          <button class="archive-button" id="open-gallery" type="button" hidden>进入作品艺廊 <span aria-hidden="true">↗</span></button>
+          <button class="enable-planet" id="enable-planet" type="button" hidden>启用星球交互</button>
+        </div>
+        <div class="intro-command" id="planet-controls" role="group" aria-label="星球控制" hidden>
+          <span class="orbit-hint">拖拽旋转<span class="wheel-hint"> · 滚轮缩放</span></span>
+          <button type="button" data-zoom="out" aria-label="缩小星球">−</button>
+          <button type="button" data-zoom="in" aria-label="放大星球">+</button>
+          <button type="button" id="reset-planet" aria-label="复位星球视角">复位</button>
+        </div>
+        <p class="planet-status" id="planet-status" role="status"></p>
+      </section>
+
+      <div class="markers" id="markers" aria-label="星球实验地点"></div>
+
+      <button class="portal-entry" id="portal-entry" type="button" aria-label="从上海进入兰心 AI 艺廊" tabindex="-1" aria-hidden="true">
+        <span class="portal-entry-pulse" aria-hidden="true"></span>
+        <span class="portal-entry-copy">
+          <b>SHANGHAI</b>
+          <small>ENTER THE ARCHIVE</small>
+        </span>
+      </button>
+
+      <section class="project-stage" id="project-stage" aria-live="polite" aria-hidden="true" inert>
+        <button class="close-project" id="close-project" type="button" aria-label="关闭项目预览">
+          <span></span><span></span>
+        </button>
+
+        <article class="project-info hud-panel">
+          <img class="project-info-bg" id="preview-fallback" alt="" aria-hidden="true">
+          <div class="project-info-shade" aria-hidden="true"></div>
+          <div class="project-info-content">
+            <span class="project-coordinate" id="project-coordinate">LAB COORDINATE 04</span>
+            <h2 id="project-title">AI 选股器</h2>
+            <p class="project-kicker" id="project-kicker">SIGNAL INTELLIGENCE</p>
+            <div class="info-rule"></div>
+            <p class="project-description" id="project-description"></p>
+            <span class="capability-label">CAPABILITIES</span>
+            <ul class="capability-list" id="capability-list"></ul>
+            <a class="enter-project" id="enter-project" href="https://stock.lancy.site" target="_blank" rel="noopener noreferrer">
+              <span>进入实验</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l8 8-8 8M15 12H2"/></svg>
+            </a>
+            <span class="lock-note">PROJECT SNAPSHOT / READ ONLY</span>
+          </div>
+        </article>
+      </section>
+
+      <nav class="lab-index" id="lab-index" aria-label="实验索引">
+        <a class="index-button" href="https://resume.lancy.site" data-project="resume"><b>01</b><span>AI 简历助手</span></a>
+        <a class="index-button" href="https://ecommerce.lancy.site" data-project="ecommerce"><b>02</b><span>电商生视频</span></a>
+        <a class="index-button" href="https://blog.lancy.site" data-project="blog"><b>03</b><span>公众号优化</span></a>
+        <a class="index-button" href="https://stock.lancy.site" data-project="stock"><b>04</b><span>AI 选股器</span></a>
+        <a class="index-button" href="https://poster.lancy.site" data-project="poster"><b>05</b><span>AI 海报生成</span></a>
+        <a class="index-button" href="https://quant.lancy.site" data-project="quant"><b>06</b><span>AI 量化交易</span></a>
+      </nav>
+    </main>
+
+    <footer class="footerbar">
+      <span>ORBITAL NODE / LANCY.SITE</span>
+      <nav aria-label="外部链接">
+        <a href="https://github.com/robin-fc" target="_blank" rel="noopener noreferrer">GITHUB</a>
+        <a href="https://robin-fc.github.io/" target="_blank" rel="noopener noreferrer">BLOG</a>
+      </nav>
+    </footer>
+
+    <section class="portal-transition" id="portal-transition" aria-live="polite" aria-hidden="true">
+      <div class="portal-flare" aria-hidden="true"></div>
+      <div class="portal-progress-wrap">
+        <span class="portal-kicker">SHANGHAI / 31.2304° N · 121.4737° E</span>
+        <strong id="portal-status">定位上海坐标</strong>
+        <div class="portal-progress" aria-hidden="true"><span id="portal-progress-bar"></span></div>
+        <span class="portal-percent" id="portal-percent">00%</span>
+      </div>
+    </section>
+
+    <section class="gallery-ui" id="gallery-ui" aria-hidden="true">
+      <div class="gallery-title">
+        <span>LANCY / PRIVATE ARCHIVE</span>
+        <strong>AI 作品艺廊</strong>
+      </div>
+      <div class="gallery-greeting" id="gallery-greeting">你好，欢迎来到兰心实验室！请随便看看</div>
+      <button class="gallery-switch" id="gallery-switch" type="button" aria-label="选择场景" aria-haspopup="true" aria-expanded="false"><img src="images/switch.svg" alt="" /></button>
+      <div class="gallery-scene-menu" id="gallery-scene-menu" aria-label="场景列表" hidden>
+        <button class="gallery-scene-option" type="button" data-scene-index="0" aria-label="切换到场景 1"><img src="images/1.png" alt="" /><span>1</span></button>
+        <button class="gallery-scene-option" type="button" data-scene-index="1" aria-label="切换到场景 2"><img src="images/2.png" alt="" /><span>2</span></button>
+        <button class="gallery-scene-option" type="button" data-scene-index="2" aria-label="切换到场景 3"><img src="images/3.png" alt="" /><span>3</span></button>
+        <button class="gallery-scene-option" type="button" data-scene-index="3" aria-label="切换到场景 4"><img src="images/4.png" alt="" /><span>4</span></button>
+      </div>
+      <div class="gallery-coords" id="gallery-coords">x 0.00 y 0.00 z 0.00</div>
+      <div class="gallery-scene-name" id="gallery-scene-name" role="status">DIORAMA</div>
+      <button class="gallery-back" id="gallery-back" type="button">
+        <span aria-hidden="true">←</span> 返回星球
+      </button>
+      <div class="gallery-reticle" aria-hidden="true"><span></span></div>
+      <div class="gallery-focus" id="gallery-focus" aria-live="polite">
+        <span id="gallery-focus-lab">探索空间</span>
+        <strong id="gallery-focus-title">靠近墙面作品并点击查看</strong>
+        <small id="gallery-focus-action">WASD 移动 · 拖拽环视 · 滚轮或 +/- 缩放</small>
+      </div>
+      <div class="gallery-controls" aria-label="艺廊操作提示">
+        <div class="key-grid" aria-hidden="true">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+        </div>
+        <p><b>移动</b><span>拖拽环视 · 滚轮或 +/- 缩放 · Shift 慢跑 · E 打开展品</span></p>
+      </div>
+      <div class="mobile-stick" id="mobile-stick" aria-label="移动摇杆">
+        <span id="mobile-stick-knob"></span>
+      </div>
+      <button class="mobile-run" id="mobile-run" type="button" aria-pressed="false">RUN</button>
+    </section>
+
+    <div class="gallery-error" id="gallery-error" role="alert" hidden>
+      <strong>空间连接失败</strong>
+      <p id="gallery-error-copy">模型暂时无法载入，请检查网络后重试。</p>
+      <div>
+        <button id="gallery-retry" type="button">重新载入</button>
+        <button id="gallery-error-back" type="button">返回星球</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
