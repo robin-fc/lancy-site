@@ -2,59 +2,30 @@ import * as THREE from "../vendor/three.module.min.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 
 const MODEL_URLS = {
-  room: "models/room_diorama_model.glb",
-  dining: "models/dining_room__kichen_baked.glb",
-  art: "models/art_gallery.glb",
-  round: "models/gallery_round_flatfloor_baked.glb",
-  earth: "models/planet_earth.glb",
+  room: "models/room_diorama_model.glb?v=2",
+  dining: "models/dining_room__kichen_baked.glb?v=2",
+  art: "models/art_gallery.glb?v=2",
+  round: "models/gallery_round_flatfloor_baked.glb?v=2",
+  earth: "models/planet_earth.glb?v=2",
   greeting: "models/greeting_waving_110_frames_loop.glb",
   walk: "models/male_slow_walk_40_frames_loop.glb",
   jog: "models/male_jogging_30_frames_loop.glb"
 };
 
-// Scene sizes in bytes for progress tracking
+// Only the default room and its props are included in the entry progress.
 const MODEL_WEIGHTS = {
-  [MODEL_URLS.room]: 5305888,
-  [MODEL_URLS.dining]: 27052900,
-  [MODEL_URLS.art]: 13586552,
-  [MODEL_URLS.round]: 16409036,
-  [MODEL_URLS.earth]: 6703016,
-  [MODEL_URLS.greeting]: 348828,
+  [MODEL_URLS.room]: 3429812,
+  [MODEL_URLS.earth]: 4763176,
+  [MODEL_URLS.greeting]: 435796,
   [MODEL_URLS.walk]: 348828,
   [MODEL_URLS.jog]: 331568
 };
 
-// Scene configuration: player start position and walk bounds for each model
 const SCENE_CONFIG = {
-  room: {
-    label: "DIORAMA",
-    playerPos: { x: 0, y: 0, z: 0 },
-    scaleMultiplier: 1,
-    // Estimated bounds based on model characteristics
-    walkMargin: 0.8,
-    floorOffset: 0
-  },
-  dining: {
-    label: "KITCHEN",
-    playerPos: { x: 0, y: 0, z: 0 },
-    scaleMultiplier: 1,
-    walkMargin: 1.0,
-    floorOffset: 0
-  },
-  art: {
-    label: "GALLERY",
-    playerPos: { x: 0, y: 0, z: 0 },
-    scaleMultiplier: 1,
-    walkMargin: 1.2,
-    floorOffset: 0
-  },
-  round: {
-    label: "CIRCULAR",
-    playerPos: { x: 0, y: 0, z: 0 },
-    scaleMultiplier: 1,
-    walkMargin: 1.0,
-    floorOffset: 0
-  }
+  room: { label: "DIORAMA", playerX: -7.15, playerZ: 3.36 },
+  dining: { label: "KITCHEN", playerX: 0, playerZ: 0 },
+  art: { label: "GALLERY", playerX: -5, playerZ: 2 },
+  round: { label: "CIRCULAR", playerX: 0, playerZ: 0 }
 };
 
 const CAMERA_MIN_DISTANCE = 2.55;
@@ -201,6 +172,8 @@ export class GalleryExperience {
     this.mobileKnob = options.mobileKnob;
     this.mobileRunButton = options.mobileRunButton;
     this.active = false;
+    this.inView = true;
+    this.frame = 0;
     this.loaded = false;
     this.loadingPromise = null;
     this.keys = new Set();
@@ -215,6 +188,10 @@ export class GalleryExperience {
     this.currentSceneIndex = 0;
     this.sceneNames = ["room", "dining", "art", "round"];
     this.rooms = {};
+    this.loader = new GLTFLoader();
+    this.sceneName = document.querySelector("#gallery-scene-name");
+    this.switchButton = document.querySelector("#gallery-switch");
+    this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.clock = new THREE.Clock();
     this.cameraYaw = 0;
     this.cameraPitch = 0;
@@ -230,7 +207,6 @@ export class GalleryExperience {
     this.handlePointerUp = this.handlePointerUp.bind(this);
     this.initializeScene();
     this.bindControls();
-    window.requestAnimationFrame(this.animate);
   }
 
   initializeScene() {
@@ -308,6 +284,7 @@ export class GalleryExperience {
 
   handleKeyDown(event) {
     if (!this.active) return;
+    if (event.code === "Enter" && event.target instanceof HTMLButtonElement) return;
     if (this.greetingActive) this.switchFromGreeting();
     if (["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(event.code)) {
       this.keys.add(event.code);
@@ -375,7 +352,6 @@ export class GalleryExperience {
 
     this.loadingPromise = (async () => {
       onProgress?.(0.02);
-      const loader = new GLTFLoader();
       const progressByUrl = {};
       const totalBytes = Object.values(MODEL_WEIGHTS).reduce((sum, value) => sum + value, 0);
 
@@ -387,7 +363,7 @@ export class GalleryExperience {
       };
 
       const loadOne = (url) => new Promise((resolve, reject) => {
-        loader.load(url, (gltf) => {
+        this.loader.load(url, (gltf) => {
           progressByUrl[url] = 1;
           report();
           resolve(gltf);
@@ -397,39 +373,17 @@ export class GalleryExperience {
         }, reject);
       });
 
-      const [room, dining, art, round, earth, greeting, walk, jog] = await Promise.all([
+      const [room, earth, greeting, walk, jog] = await Promise.all([
         loadOne(MODEL_URLS.room),
-        loadOne(MODEL_URLS.dining),
-        loadOne(MODEL_URLS.art),
-        loadOne(MODEL_URLS.round),
         loadOne(MODEL_URLS.earth),
         loadOne(MODEL_URLS.greeting),
         loadOne(MODEL_URLS.walk),
         loadOne(MODEL_URLS.jog)
       ]);
 
-      // Store all rooms with per-room configuration
-      this.rooms = {
-        room: room.scene,
-        dining: dining.scene,
-        art: art.scene,
-        round: round.scene
-      };
-      // Configure room-specific settings
-      this.roomConfigs = {
-        room: { alternate: false },
-        dining: { alternate: false },
-        art: { alternate: false },
-        round: { alternate: true }
-      };
-      this.roomDefault = room.scene;
-      // Setup default room FIRST and store its floor level
-      this.setupRoom(room.scene, this.roomConfigs.room);
-      this.defaultFloorLevel = this.floorLevel;
-      // Setup other rooms (their floor levels will be stored in userData)
-      this.setupRoom(dining.scene, this.roomConfigs.dining);
-      this.setupRoom(art.scene, this.roomConfigs.art);
-      this.setupRoom(round.scene, this.roomConfigs.round);
+      this.setupRoom(room.scene);
+      this.rooms.room = room.scene;
+      this.setRoom(room.scene);
       this.setupEarth(earth);
       this.setupPlayer(walk, jog, greeting);
       this.createProjectFrames();
@@ -447,15 +401,6 @@ export class GalleryExperience {
   }
 
   setupRoom(room, { alternate = false } = {}) {
-    if (!room.userData.lancySourceTransform) {
-      room.userData.lancySourceTransform = {
-        position: room.position.toArray(),
-        scale: room.scale.toArray()
-      };
-    }
-    room.position.fromArray(room.userData.lancySourceTransform.position);
-    room.scale.fromArray(room.userData.lancySourceTransform.scale);
-
     if (alternate) {
       room.traverse((child) => {
         if (hasMaterialNamed(child, "Skybox")) child.visible = false;
@@ -473,13 +418,12 @@ export class GalleryExperience {
     }
     room.updateMatrixWorld(true);
     box = getVisibleMeshBounds(room);
-    const roomAnchor = anchor || new THREE.Vector3(0, 0, 0);
     const floorAnchorBounds = alternate ? getMaterialBounds(room, "Floor_baked") : box;
     const anchorBounds = floorAnchorBounds.isEmpty() ? box : floorAnchorBounds;
     const center = anchorBounds.getCenter(new THREE.Vector3());
-    room.position.x += roomAnchor.x - center.x;
-    room.position.z += roomAnchor.z - center.z;
-    room.position.y += roomAnchor.y - (alternate ? anchorBounds.max.y : anchorBounds.min.y);
+    room.position.x -= center.x;
+    room.position.z -= center.z;
+    room.position.y -= alternate ? anchorBounds.max.y : anchorBounds.min.y;
     room.updateMatrixWorld(true);
 
     room.traverse((child) => {
@@ -492,14 +436,18 @@ export class GalleryExperience {
       }
     });
 
-    // Store room metadata for switching
-    room.userData.roomName = Object.keys(this.rooms).find(key => this.rooms[key] === room) || "";
     room.userData.roomBounds = getVisibleMeshBounds(room);
-    room.userData.floorLevel = alternate
-      ? (getMaterialBounds(room, "Floor_baked").isEmpty() ? room.userData.roomBounds.min.y : getMaterialBounds(room, "Floor_baked").max.y)
-      : room.userData.roomBounds.min.y + clamp(room.userData.roomBounds.getSize(new THREE.Vector3()).y * 0.17, 0.72, 0.9);
+    const floor = alternate ? getMaterialBounds(room, "Floor_baked") : null;
+    room.userData.floorLevel = room.userData.roomBounds.min.y;
+    if (!alternate) {
+      room.userData.floorLevel += clamp(room.userData.roomBounds.getSize(new THREE.Vector3()).y * 0.17, 0.72, 0.9);
+    } else if (!floor.isEmpty()) {
+      room.userData.floorLevel = floor.max.y;
+    }
+    this.scene.add(room);
+  }
 
-    // Also set instance properties for immediate use by createProjectFrames()
+  setRoom(room) {
     this.room = room;
     this.roomBounds = room.userData.roomBounds;
     this.floorLevel = room.userData.floorLevel;
@@ -510,14 +458,6 @@ export class GalleryExperience {
       minZ: this.roomBounds.min.z + Math.min(1.4, roomSize.z * 0.08),
       maxZ: this.roomBounds.max.z - Math.min(1.4, roomSize.z * 0.08)
     };
-
-    // Only add current room to scene, hide others
-    this.scene.add(room);
-    // Note: Don't hide other rooms here - only the default room should be visible initially.
-    // Visibility toggling is handled by switchScene().
-    if (room !== this.roomDefault) {
-      room.visible = false;
-    }
   }
 
   setupEarth(gltf) {
@@ -567,7 +507,7 @@ export class GalleryExperience {
     this.slowModel.visible = false;
     this.jogModel.visible = false;
     // Start at center of the default room (room_diorama)
-    this.player.position.set(0, this.defaultFloorLevel + 0.4, 0);
+    this.player.position.set(0, this.floorLevel + 0.4, 0);
     this.scene.add(this.player);
 
     this.greetingMixer = new THREE.AnimationMixer(this.greetingModel);
@@ -640,71 +580,62 @@ export class GalleryExperience {
     });
   }
 
-  switchScene() {
-    if (!this.roomDefault) return;
-    const playerAnchor = this.player.position.clone();
+  async switchScene() {
+    if (!this.active || this.switchButton.disabled) return;
+    const previousFloorLevel = this.floorLevel;
+    const nextIndex = (this.currentSceneIndex + 1) % this.sceneNames.length;
+    const nextSceneName = this.sceneNames[nextIndex];
+    let nextRoom = this.rooms[nextSceneName];
+    if (!nextRoom) {
+      this.switchButton.disabled = true;
+      this.sceneName.textContent = "载入场景…";
+      try {
+        const gltf = await this.loader.loadAsync(MODEL_URLS[nextSceneName]);
+        if (!this.active) {
+          this.sceneName.textContent = SCENE_CONFIG[this.sceneNames[this.currentSceneIndex]].label;
+          return;
+        }
+        nextRoom = gltf.scene;
+        this.setupRoom(nextRoom, { alternate: nextSceneName === "round" });
+        this.rooms[nextSceneName] = nextRoom;
+      } catch (error) {
+        console.warn("Unable to load the next gallery scene.", error);
+        this.sceneName.textContent = this.active ? "载入失败，点击重试" : SCENE_CONFIG[this.sceneNames[this.currentSceneIndex]].label;
+        return;
+      } finally {
+        this.switchButton.disabled = false;
+      }
+    }
 
-    // Hide current room frames
     this.frameMeshes = [];
-    this.frameGroups.forEach((group) => this.scene.remove(group));
+    this.frameGroups.forEach((group) => {
+      this.scene.remove(group);
+      group.traverse((object) => {
+        if (!object.isMesh) return;
+        object.geometry.dispose();
+        object.material.map?.dispose();
+        object.material.dispose();
+      });
+    });
     this.frameGroups = [];
-
-    // Advance to next scene FIRST
-    this.currentSceneIndex = (this.currentSceneIndex + 1) % this.sceneNames.length;
-    const nextSceneName = this.sceneNames[this.currentSceneIndex];
-    const nextRoom = this.rooms[nextSceneName];
-
-    // Then toggle visibility based on NEW index
+    this.currentSceneIndex = nextIndex;
     Object.entries(this.rooms).forEach(([name, room]) => {
       room.visible = (name === nextSceneName);
     });
 
-    // Update room reference and bounds
-    this.room = nextRoom;
-    this.roomBounds = nextRoom.userData.roomBounds;
-    this.floorLevel = nextRoom.userData.floorLevel;
-    this.walkBounds = {
-      minX: this.roomBounds.min.x + Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).x * 0.08),
-      maxX: this.roomBounds.max.x - Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).x * 0.08),
-      minZ: this.roomBounds.min.z + Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).z * 0.08),
-      maxZ: this.roomBounds.max.z - Math.min(1.4, this.roomBounds.getSize(new THREE.Vector3()).z * 0.08)
-    };
+    this.setRoom(nextRoom);
+    this.earth.position.y += this.floorLevel - previousFloorLevel;
 
     this.renderer.toneMappingExposure = 0.92;
     this.createProjectFrames();
 
-    // Adjust player position for new scene
-    if (nextSceneName === "room") {
-      this.player.position.set(
-        clamp(-7.15, this.walkBounds.minX, this.walkBounds.maxX),
-        this.floorLevel + 0.4,
-        clamp(3.36, this.walkBounds.minZ, this.walkBounds.maxZ)
-      );
-    } else if (nextSceneName === "dining") {
-      this.player.position.set(
-        clamp(0, this.walkBounds.minX, this.walkBounds.maxX),
-        this.floorLevel + 0.4,
-        clamp(0, this.walkBounds.minZ, this.walkBounds.maxZ)
-      );
-    } else if (nextSceneName === "art") {
-      this.player.position.set(
-        clamp(-5, this.walkBounds.minX, this.walkBounds.maxX),
-        this.floorLevel + 0.4,
-        clamp(2, this.walkBounds.minZ, this.walkBounds.maxZ)
-      );
-    } else if (nextSceneName === "round") {
-      this.player.position.set(
-        clamp(0, this.walkBounds.minX, this.walkBounds.maxX),
-        this.floorLevel + 0.4,
-        clamp(0, this.walkBounds.minZ, this.walkBounds.maxZ)
-      );
-    }
-
-    // Update UI
-    const sceneNameEl = document.getElementById("gallery-scene-name");
-    if (sceneNameEl) {
-      sceneNameEl.textContent = SCENE_CONFIG[nextSceneName]?.label || nextSceneName.toUpperCase();
-    }
+    const { playerX, playerZ, label } = SCENE_CONFIG[nextSceneName];
+    this.player.position.set(
+      clamp(playerX, this.walkBounds.minX, this.walkBounds.maxX),
+      this.floorLevel + 0.4,
+      clamp(playerZ, this.walkBounds.minZ, this.walkBounds.maxZ)
+    );
+    this.sceneName.textContent = label;
 
     this.updateCameraPosition(1);
   }
@@ -767,20 +698,40 @@ export class GalleryExperience {
   activate() {
     if (!this.loaded) return;
     this.active = true;
-    this.clock.start();
+    if (!this.switchButton.disabled) this.sceneName.textContent = SCENE_CONFIG[this.sceneNames[this.currentSceneIndex]].label;
+    if (this.reducedMotion && this.greetingActive) this.switchFromGreeting();
     this.resize();
     this.renderer.setClearColor(0x06090d, 1);
     this.renderer.toneMappingExposure = 0.92;
     this.canvas.style.cursor = "grab";
+    this.syncFrames();
   }
 
   deactivate() {
     this.active = false;
+    this.syncFrames();
     this.keys.clear();
     this.joystick.set(0, 0);
     this.hoveredProject = null;
     this.canvas.style.cursor = "default";
     this.onFocusProject?.(null);
+  }
+
+  setInView(inView) {
+    this.inView = inView;
+    this.syncFrames();
+  }
+
+  syncFrames() {
+    if (this.active && this.inView) {
+      if (!this.frame) {
+        this.clock.start();
+        this.frame = window.requestAnimationFrame(this.animate);
+      }
+    } else {
+      window.cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    }
   }
 
   openProject(project) {
@@ -894,23 +845,26 @@ export class GalleryExperience {
 
   resize() {
     if (!this.camera) return;
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    const width = this.canvas.parentElement.clientWidth;
+    const height = this.canvas.parentElement.clientHeight;
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     if (this.active) {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 700 ? 1.25 : 1.65));
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, width < 700 ? 1.25 : 1.65));
+      this.renderer.setSize(width, height, false);
     }
   }
 
   animate() {
-    window.requestAnimationFrame(this.animate);
-    if (!this.active || !this.loaded) return;
+    this.frame = window.requestAnimationFrame(this.animate);
     const delta = Math.min(0.05, this.clock.getDelta());
     if (this.greetingActive) this.greetingMixer.update(delta);
     this.updateMovement(delta);
     this.updateCameraPosition(delta);
-    this.earthMixer?.update(delta);
-    if (this.earth && !this.earthMixer?._actions?.length) this.earth.rotation.y += delta * 0.08;
+    if (!this.reducedMotion) {
+      this.earthMixer?.update(delta);
+      if (this.earth && !this.earthMixer?._actions?.length) this.earth.rotation.y += delta * 0.08;
+    }
     this.updateProjectFocus();
     this.updateCoords();
     this.updateGreetingDialogPosition();

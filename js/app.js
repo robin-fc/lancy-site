@@ -1,5 +1,4 @@
 import { projects } from "./projects.js";
-import { DigitalPlanet } from "./planet.js";
 
 const app = document.querySelector("#app");
 const projectStage = document.querySelector("#project-stage");
@@ -25,10 +24,23 @@ const galleryFocusTitle = document.querySelector("#gallery-focus-title");
 const galleryFocusAction = document.querySelector("#gallery-focus-action");
 const galleryError = document.querySelector("#gallery-error");
 const galleryErrorCopy = document.querySelector("#gallery-error-copy");
+const sceneHost = document.querySelector("#scene");
+const openGallery = document.querySelector("#open-gallery");
+const enablePlanet = document.querySelector("#enable-planet");
+const planetControls = document.querySelector("#planet-controls");
+const planetStatus = document.querySelector("#planet-status");
+const closeButton = document.querySelector("#close-project");
+const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+const clockFormatter = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+});
 const markerElements = new Map();
 const indexElements = new Map();
 let selectedProject = null;
+let projectTrigger = null;
 let planet;
+let planetPromise;
+let sceneInView = true;
 let gallery;
 let galleryCreationPromise;
 let galleryReady = false;
@@ -39,20 +51,34 @@ let galleryRevealPending = false;
 function updateMarkerPosition(id, position) {
   const marker = markerElements.get(id);
   if (!marker) return;
+  const interactive = position.inView && position.visibility > 0.08;
+  if (marker.tabIndex !== (interactive ? 0 : -1)) {
+    marker.tabIndex = interactive ? 0 : -1;
+    marker.setAttribute("aria-hidden", String(!interactive));
+  }
+  if (!position.inView) {
+    marker.style.opacity = "0";
+    return;
+  }
   marker.style.setProperty("--marker-x", `${position.x.toFixed(1)}px`);
   marker.style.setProperty("--marker-y", `${position.y.toFixed(1)}px`);
-  marker.style.opacity = position.inView ? String(Math.min(1, 0.2 + position.visibility * 1.2)) : "0";
-  marker.style.pointerEvents = position.visibility > 0.08 ? "auto" : "none";
+  const opacity = selectedProject && selectedProject.id !== id ? 0.25 : 0.2 + position.visibility * 1.2;
+  marker.style.opacity = Math.min(1, opacity).toFixed(2);
   marker.style.setProperty("--depth-scale", String(0.78 + Math.max(0, position.visibility) * 0.22));
   marker.style.zIndex = String(Math.round(10 + position.visibility * 10));
 }
 
 function updatePortalPosition(position) {
-  if (!portalButton) return;
+  const visible = position.inView && position.visibility > 0.08 && app.dataset.state === "idle";
+  portalButton.classList.toggle("is-visible", visible);
+  if (portalButton.tabIndex !== (visible ? 0 : -1)) {
+    portalButton.tabIndex = visible ? 0 : -1;
+    portalButton.setAttribute("aria-hidden", String(!visible));
+  }
+  if (!visible) return;
   portalButton.style.setProperty("--portal-x", `${position.x.toFixed(1)}px`);
   portalButton.style.setProperty("--portal-y", `${position.y.toFixed(1)}px`);
   portalButton.style.setProperty("--portal-depth", String(0.82 + Math.max(0, position.visibility) * 0.18));
-  portalButton.classList.toggle("is-visible", position.inView && position.visibility > 0.08 && app.dataset.state === "idle");
 }
 
 function createInterface() {
@@ -63,26 +89,40 @@ function createInterface() {
     marker.style.setProperty("--marker-size", `${project.size}px`);
     marker.setAttribute("aria-label", `打开 ${project.title}`);
     marker.setAttribute("aria-pressed", "false");
+    marker.setAttribute("aria-hidden", "true");
+    marker.tabIndex = -1;
     marker.innerHTML = `
       <span class="marker-ring" aria-hidden="true"></span>
       <span class="marker-core" aria-hidden="true"></span>
       <span class="marker-label">${project.lab} / ${project.short}</span>
     `;
-    marker.addEventListener("click", () => selectProject(project.id));
-    marker.addEventListener("mouseenter", () => planet?.setPointerPaused(true));
-    marker.addEventListener("mouseleave", () => planet?.setPointerPaused(false));
+    marker.addEventListener("click", () => selectProject(project.id, marker));
+    bindOrbitPause(marker);
     markersHost.appendChild(marker);
     markerElements.set(project.id, marker);
 
-    const indexButton = document.createElement("button");
-    indexButton.className = "index-button";
-    indexButton.type = "button";
-    indexButton.innerHTML = `<b>${project.lab}</b><span>${project.short}</span>`;
-    indexButton.setAttribute("aria-label", `选择 ${project.title}`);
-    indexButton.addEventListener("click", () => selectProject(project.id));
-    indexHost.appendChild(indexButton);
-    indexElements.set(project.id, indexButton);
+    let indexLink = indexHost.querySelector(`[data-project="${project.id}"]`);
+    if (!indexLink) {
+      indexLink = document.createElement("a");
+      indexLink.className = "index-button";
+      indexLink.innerHTML = `<b>${project.lab}</b><span>${project.title}</span>`;
+      indexHost.appendChild(indexLink);
+    }
+    indexLink.href = project.url;
+    indexLink.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      selectProject(project.id, indexLink);
+    });
+    indexElements.set(project.id, indexLink);
   });
+}
+
+function bindOrbitPause(element) {
+  const update = () => planet?.setPointerPaused(element.matches(":hover, :focus-visible"));
+  for (const event of ["mouseenter", "mouseleave", "focus", "blur"]) {
+    element.addEventListener(event, update);
+  }
 }
 
 function buildCapabilities(project) {
@@ -96,14 +136,16 @@ function buildCapabilities(project) {
   capabilities.replaceChildren(...items);
 }
 
-function selectProject(id) {
+function selectProject(id, trigger) {
   const project = projects.find((item) => item.id === id);
   if (!project) return;
+  if (trigger) projectTrigger = trigger;
   selectedProject = project;
   app.scrollLeft = 0;
-  planet.select(project);
   app.dataset.state = "active";
+  planet?.select(project);
   projectStage.setAttribute("aria-hidden", "false");
+  projectStage.inert = false;
   coordinate.textContent = `LAB COORDINATE ${project.lab}`;
   title.textContent = project.title;
   kicker.textContent = project.kicker;
@@ -120,20 +162,27 @@ function selectProject(id) {
   indexElements.forEach((element, markerId) => {
     element.classList.toggle("is-selected", markerId === id);
   });
-
+  if (trigger) closeButton.focus({ preventScroll: true });
 }
 
 function closeProject() {
+  const previous = selectedProject;
   app.dataset.state = "idle";
   projectStage.setAttribute("aria-hidden", "true");
+  projectStage.inert = true;
   selectedProject = null;
   app.scrollLeft = 0;
-  planet.clearSelection();
+  planet?.clearSelection();
   markerElements.forEach((element) => {
     element.classList.remove("is-selected");
     element.setAttribute("aria-pressed", "false");
   });
   indexElements.forEach((element) => element.classList.remove("is-selected"));
+  if (projectTrigger) {
+    const target = projectTrigger.tabIndex < 0 ? indexElements.get(previous?.id) : projectTrigger;
+    target?.focus({ preventScroll: true });
+    projectTrigger = null;
+  }
 }
 
 function updateGalleryFocus(project) {
@@ -168,6 +217,7 @@ async function createGallery() {
         mobileKnob: document.querySelector("#mobile-stick-knob"),
         mobileRunButton: document.querySelector("#mobile-run")
       });
+      gallery.setInView(sceneInView && !document.hidden);
       return gallery;
     }).catch((error) => {
       galleryCreationPromise = null;
@@ -205,21 +255,28 @@ function revealGalleryWhenReady() {
       app.dataset.state = "gallery";
       portalTransition.setAttribute("aria-hidden", "true");
       galleryRevealPending = false;
+      document.querySelector("#gallery-back").focus({ preventScroll: true });
     }, 100);
-  }, 420);
+  }, motionPreference.matches ? 0 : 420);
 }
 
 function showGalleryError(error) {
   console.error("Unable to initialize the gallery.", error);
   app.dataset.state = "gallery-error";
+  portalJourneyComplete = true;
   planet.setActive(false);
   gallery?.deactivate();
   galleryError.hidden = false;
   galleryErrorCopy.textContent = "模型暂时无法载入，请检查网络连接后重试。";
+  document.querySelector("#gallery-retry").focus();
 }
 
-function enterGallery() {
+async function enterGallery() {
   if (!["idle", "active"].includes(app.dataset.state)) return;
+  openGallery.disabled = true;
+  const readyPlanet = await startPlanet();
+  openGallery.disabled = false;
+  if (!readyPlanet || !["idle", "active"].includes(app.dataset.state)) return;
   if (selectedProject) closeProject();
   currentLoadProgress = 0;
   portalJourneyComplete = false;
@@ -229,6 +286,8 @@ function enterGallery() {
   app.dataset.state = "portal";
   portalTransition.setAttribute("aria-hidden", "false");
   portalButton.classList.remove("is-visible");
+  portalButton.tabIndex = -1;
+  portalButton.setAttribute("aria-hidden", "true");
 
   ensureGalleryLoaded().catch(showGalleryError);
   planet.enterPortal(() => {
@@ -239,8 +298,7 @@ function enterGallery() {
 }
 
 function returnToPlanet() {
-  if (!gallery) return;
-  gallery.deactivate();
+  gallery?.deactivate();
   galleryUi.setAttribute("aria-hidden", "true");
   galleryError.hidden = true;
   app.dataset.state = "portal";
@@ -251,27 +309,42 @@ function returnToPlanet() {
   window.setTimeout(() => {
     app.dataset.state = "idle";
     portalTransition.setAttribute("aria-hidden", "true");
-  }, 720);
+    planet.requestFrame();
+    openGallery.focus({ preventScroll: true });
+  }, motionPreference.matches ? 0 : 420);
 }
 
 function updateClock() {
-  const formatter = new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false
-  });
-  clock.textContent = `UTC+8 / ${formatter.format(new Date())}`;
+  clock.textContent = `UTC+8 / ${clockFormatter.format(new Date())}`;
 }
 
-function showWebGlFallback(error) {
-  console.error("Unable to initialize the digital planet.", error);
-  app.classList.add("is-ready", "no-webgl");
-  const notice = document.createElement("p");
-  notice.className = "webgl-notice";
-  notice.textContent = "当前浏览器无法启动 WebGL，请通过页面索引访问项目。";
-  document.body.appendChild(notice);
+function syncSceneVisibility() {
+  const visible = sceneInView && !document.hidden;
+  planet?.setInView(visible);
+  gallery?.setInView(visible);
+}
+
+function startPlanet() {
+  if (planetPromise) return planetPromise;
+  enablePlanet.disabled = true;
+  planetPromise = import("./planet.js").then(({ DigitalPlanet }) => {
+    const experience = new DigitalPlanet(sceneHost, projects, updateMarkerPosition, updatePortalPosition);
+    experience.setInView(sceneInView && !document.hidden);
+    experience.initialize();
+    planet = experience;
+    if (selectedProject) planet.select(selectedProject);
+    app.classList.add("has-planet");
+    planetControls.hidden = false;
+    enablePlanet.hidden = true;
+    return planet;
+  }).catch((error) => {
+    console.warn("Unable to initialize the digital planet.", error);
+    planetStatus.textContent = "当前无法启动 3D，可以从实验索引继续浏览。";
+    enablePlanet.hidden = true;
+    openGallery.hidden = true;
+    return null;
+  });
+  return planetPromise;
 }
 
 function initialize() {
@@ -279,24 +352,28 @@ function initialize() {
   updateClock();
   window.setInterval(updateClock, 1000);
 
-  try {
-    planet = new DigitalPlanet(document.querySelector("#scene"), projects, updateMarkerPosition, updatePortalPosition);
-    planet.initialize();
-    window.setTimeout(() => app.classList.add("is-ready"), 650);
-  } catch (error) {
-    showWebGlFallback(error);
+  openGallery.hidden = false;
+  if (motionPreference.matches || navigator.connection?.saveData) {
+    enablePlanet.hidden = false;
+  } else {
+    requestAnimationFrame(() => requestAnimationFrame(startPlanet));
   }
 
-  document.querySelector("#close-project").addEventListener("click", closeProject);
+  new IntersectionObserver(([entry]) => {
+    sceneInView = entry.isIntersecting;
+    syncSceneVisibility();
+  }).observe(sceneHost);
+  document.addEventListener("visibilitychange", syncSceneVisibility);
+  closeButton.addEventListener("click", closeProject);
+  openGallery.addEventListener("click", enterGallery);
+  enablePlanet.addEventListener("click", async () => {
+    if (await startPlanet()) document.querySelector('[data-zoom="out"]').focus({ preventScroll: true });
+  });
+  document.querySelector('[data-zoom="out"]').addEventListener("click", () => planet?.adjustZoom(0.08));
+  document.querySelector('[data-zoom="in"]').addEventListener("click", () => planet?.adjustZoom(-0.08));
+  document.querySelector("#reset-planet").addEventListener("click", () => planet?.resetView());
   portalButton.addEventListener("click", enterGallery);
-  portalButton.addEventListener("mouseenter", () => {
-    planet?.setPointerPaused(true);
-    createGallery().catch((error) => console.warn("Unable to preload the gallery.", error));
-  });
-  portalButton.addEventListener("mouseleave", () => planet?.setPointerPaused(false));
-  portalButton.addEventListener("focus", () => {
-    createGallery().catch((error) => console.warn("Unable to preload the gallery.", error));
-  });
+  bindOrbitPause(portalButton);
   document.querySelector("#gallery-switch").addEventListener("click", () => gallery?.switchScene());
   document.querySelector("#gallery-back").addEventListener("click", returnToPlanet);
   document.querySelector("#gallery-error-back").addEventListener("click", returnToPlanet);
@@ -312,6 +389,7 @@ function initialize() {
       return;
     }
     if (!selectedProject || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
     const current = projects.findIndex((project) => project.id === selectedProject.id);
     const direction = event.key === "ArrowRight" ? 1 : -1;
     selectProject(projects[(current + direction + projects.length) % projects.length].id);

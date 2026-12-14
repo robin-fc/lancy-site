@@ -2,6 +2,7 @@ import * as THREE from "../vendor/three.module.min.js";
 
 const SHANGHAI = { lat: 31.2304, lon: 121.4737 };
 const FRONT_VECTOR = new THREE.Vector3(0, 0, 1);
+const HOME_ROTATION = -0.36;
 
 function easeInOutCubic(value) {
   return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
@@ -30,23 +31,25 @@ export class DigitalPlanet {
     this.onPortalPosition = onPortalPosition;
     this.markerPositions = new Map();
     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.mobileLayout = window.matchMedia("(max-width: 900px)");
     this.selectedProject = null;
     this.cameraProgress = 0;
     this.targetCameraProgress = 0;
-    this.targetRotation = 0;
+    this.targetRotation = HOME_ROTATION;
     this.targetRotationX = 0;
     this.cameraZoom = 1;
     this.targetCameraZoom = 1;
     this.pointerPaused = false;
     this.draggingPlanet = false;
-    this.planetDragDistance = 0;
     this.elapsed = 0;
     this.active = true;
+    this.inView = true;
+    this.frame = 0;
     this.portalMode = false;
     this.portalProgress = 0;
     this.portalCallback = null;
     this.basePlanetScale = 1;
-    this.lastTime = performance.now();
+    this.lastTime = null;
     this.viewportWidth = window.innerWidth;
     this.viewportHeight = window.innerHeight;
     this.markerWorld = new THREE.Vector3();
@@ -67,7 +70,7 @@ export class DigitalPlanet {
     this.renderer = new THREE.WebGLRenderer({
       antialias: window.devicePixelRatio <= 1.5,
       alpha: true,
-      powerPreference: "high-performance"
+      powerPreference: "low-power"
     });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -83,26 +86,29 @@ export class DigitalPlanet {
     this.renderer.domElement.addEventListener("wheel", this.handlePlanetWheel, { passive: false });
     window.addEventListener("keydown", this.handlePlanetKeyDown);
 
-    this.scene.add(new THREE.HemisphereLight(0x83f3f7, 0x010407, 1.15));
-    const keyLight = new THREE.DirectionalLight(0x77eff5, 2.8);
+    this.scene.add(new THREE.HemisphereLight(0x8bb8c2, 0x020608, 0.95));
+    const keyLight = new THREE.DirectionalLight(0x9dd9e3, 2.5);
     keyLight.position.set(-3, 4, 5);
     this.scene.add(keyLight);
-    const warmLight = new THREE.PointLight(0xff8d3e, 2.4, 8);
+    const warmLight = new THREE.PointLight(0xffad65, 1.6, 8);
     warmLight.position.set(-1.8, -1.4, 3.6);
     this.scene.add(warmLight);
 
     this.createStars();
     this.createPlanet();
     this.resize();
-    window.addEventListener("resize", this.resize, { passive: true });
-    window.requestAnimationFrame(this.animate);
+    new ResizeObserver(this.resize).observe(this.host);
+    this.updateCamera(0);
+    this.updateMarkers();
+    this.renderer.render(this.scene, this.camera);
+    this.requestFrame();
   }
 
   createStars() {
     const positions = [];
     const colors = [];
     const color = new THREE.Color();
-    for (let index = 0; index < 900; index += 1) {
+    for (let index = 0; index < 430; index += 1) {
       const radius = 8 + seededRandom(index) * 15;
       const theta = seededRandom(index + 1400) * Math.PI * 2;
       const phi = Math.acos(2 * seededRandom(index + 2900) - 1);
@@ -130,36 +136,35 @@ export class DigitalPlanet {
 
   createPlanet() {
     this.planetGroup = new THREE.Group();
+    this.planetGroup.rotation.y = HOME_ROTATION;
     this.scene.add(this.planetGroup);
     this.projects.forEach((project) => {
       this.markerPositions.set(project.id, sphericalPosition(project.lat, project.lon));
     });
 
     const core = new THREE.Mesh(
-      new THREE.SphereGeometry(1.46, 72, 72),
+      new THREE.SphereGeometry(1.46, 48, 32),
       new THREE.MeshPhongMaterial({
-        color: 0x061722,
-        emissive: 0x04131c,
-        shininess: 42,
-        transparent: true,
-        opacity: 0.98
+        color: 0x0d2831,
+        emissive: 0x030a10,
+        shininess: 26
       })
     );
     this.planetGroup.add(core);
 
     this.planetGroup.add(new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.475, 5),
+      new THREE.IcosahedronGeometry(1.475, 3),
       new THREE.MeshBasicMaterial({
         color: 0x4fced7,
         wireframe: true,
         transparent: true,
-        opacity: 0.055,
+        opacity: 0.09,
         depthWrite: false
       })
     ));
 
     const atmosphere = new THREE.Mesh(
-      new THREE.SphereGeometry(1.61, 64, 64),
+      new THREE.SphereGeometry(1.56, 40, 24),
       new THREE.ShaderMaterial({
         uniforms: { glowColor: { value: new THREE.Color(0x54e8f2) } },
         vertexShader: `
@@ -176,8 +181,9 @@ export class DigitalPlanet {
           varying vec3 vNormal;
           varying vec3 vPosition;
           void main() {
-            float rim = pow(0.72 - dot(vNormal, normalize(-vPosition)), 2.25);
-            gl_FragColor = vec4(glowColor, rim * 0.52);
+            float facing = abs(dot(normalize(vNormal), normalize(-vPosition)));
+            float rim = exp2(-7.0 * facing) * smoothstep(0.0, 0.13, facing);
+            gl_FragColor = vec4(glowColor, rim * 0.36);
           }
         `,
         side: THREE.BackSide,
@@ -192,13 +198,19 @@ export class DigitalPlanet {
     this.createArcs();
     this.createShanghaiPortal();
 
-    const orbit = new THREE.Mesh(
-      new THREE.TorusGeometry(1.95, 0.004, 6, 180),
-      new THREE.MeshBasicMaterial({ color: 0x55dbe4, transparent: true, opacity: 0.06, depthWrite: false })
+    const orbit = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(
+        Array.from({ length: 96 }, (_, index) => {
+          const angle = index / 96 * Math.PI * 2;
+          return new THREE.Vector3(Math.cos(angle) * 1.88, Math.sin(angle) * 1.88, 0);
+        })
+      ),
+      new THREE.LineBasicMaterial({ color: 0x7ed0da, transparent: true, opacity: 0.25, depthWrite: false })
     );
     orbit.rotation.x = Math.PI / 2.7;
     orbit.rotation.y = Math.PI / 5;
-    this.planetGroup.add(orbit);
+    this.orbit = orbit;
+    this.scene.add(orbit);
   }
 
   createGridLines() {
@@ -208,30 +220,31 @@ export class DigitalPlanet {
       opacity: 0.1,
       depthWrite: false
     });
-    [-60, -30, 0, 30, 60].forEach((latitude) => {
-      const points = [];
-      for (let index = 0; index <= 128; index += 1) {
-        points.push(sphericalPosition(latitude, index / 128 * 360 - 180, 1.485));
+    const segments = [];
+    const addLine = (positionAt) => {
+      let previous = positionAt(0);
+      for (let index = 1; index <= 64; index += 1) {
+        const next = positionAt(index / 64);
+        segments.push(previous, next);
+        previous = next;
       }
-      this.planetGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material));
-    });
-    for (let longitude = 0; longitude < 180; longitude += 30) {
-      const points = [];
-      for (let index = 0; index <= 128; index += 1) {
-        points.push(sphericalPosition(index / 128 * 180 - 90, longitude, 1.487));
-      }
-      this.planetGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material));
+    };
+    for (const latitude of [-60, -30, 0, 30, 60]) {
+      addLine((fraction) => sphericalPosition(latitude, fraction * 360, 1.48));
     }
+    for (let longitude = 0; longitude < 360; longitude += 30) {
+      addLine((fraction) => sphericalPosition(fraction * 180 - 90, longitude, 1.48));
+    }
+    this.planetGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segments), material));
   }
 
   createSurfacePoints() {
     const positions = [];
     const colors = [];
     const color = new THREE.Color();
-    const count = window.innerWidth < 700 ? 1300 : 2600;
-    for (let index = 0; index < count * 2; index += 1) {
-      if (positions.length / 3 >= count) break;
-      const y = 1 - (index / (count * 2 - 1)) * 2;
+    const count = this.mobileLayout.matches ? 1800 : 2900;
+    for (let index = 0; index < count; index += 1) {
+      const y = 1 - (index / (count - 1)) * 2;
       const ringRadius = Math.sqrt(Math.max(0, 1 - y * y));
       const theta = Math.PI * (3 - Math.sqrt(5)) * index;
       const lon = Math.atan2(Math.cos(theta) * ringRadius, Math.sin(theta) * ringRadius);
@@ -244,7 +257,7 @@ export class DigitalPlanet {
         y * radius,
         Math.cos(theta) * ringRadius * radius
       );
-      color.set(mask > 1.1 ? 0xffa65a : 0x7ef5fa);
+      color.set(mask > 1.52 ? 0xfdb278 : 0x86dce4);
       const intensity = 0.55 + seededRandom(index + 8700) * 0.45;
       colors.push(color.r * intensity, color.g * intensity, color.b * intensity);
     }
@@ -271,16 +284,18 @@ export class DigitalPlanet {
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
+    const segments = [];
     pairs.forEach(([fromIndex, toIndex]) => {
-      const start = this.markerPositions.get(this.projects[fromIndex].id).clone();
-      const end = this.markerPositions.get(this.projects[toIndex].id).clone();
-      const middle = start.clone().add(end).normalize().multiplyScalar(1.72);
+      const start = this.markerPositions.get(this.projects[fromIndex].id);
+      const end = this.markerPositions.get(this.projects[toIndex].id);
+      const middle = start.clone().add(end).normalize().multiplyScalar(1.91);
       const curve = new THREE.QuadraticBezierCurve3(start, middle, end);
-      this.planetGroup.add(new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)),
-        material
-      ));
+      const points = curve.getPoints(24);
+      for (let index = 1; index < points.length; index += 1) {
+        segments.push(points[index - 1], points[index]);
+      }
     });
+    this.planetGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segments), material));
   }
 
   createShanghaiPortal() {
@@ -401,12 +416,16 @@ export class DigitalPlanet {
   select(project) {
     this.selectedProject = project;
     this.targetCameraProgress = 1;
-    this.targetRotation = -THREE.MathUtils.degToRad(project.lon);
+    const difference = -THREE.MathUtils.degToRad(project.lon) - this.planetGroup.rotation.y;
+    this.targetRotation = this.planetGroup.rotation.y + Math.atan2(Math.sin(difference), Math.cos(difference));
+    this.targetRotationX = THREE.MathUtils.degToRad(project.lat);
+    this.requestFrame();
   }
 
   clearSelection() {
     this.selectedProject = null;
     this.targetCameraProgress = 0;
+    this.requestFrame();
   }
 
   setPointerPaused(paused) {
@@ -414,63 +433,98 @@ export class DigitalPlanet {
   }
 
   handlePlanetWheel(event) {
-    if (!this.active || this.portalMode) return;
+    if (!this.active || this.portalMode || event.ctrlKey) return;
     event.preventDefault();
-    this.targetCameraZoom = THREE.MathUtils.clamp(
-      this.targetCameraZoom + event.deltaY * 0.0007,
-      0.78,
-      1.28
-    );
+    const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.viewportHeight : 1;
+    this.adjustZoom(THREE.MathUtils.clamp(event.deltaY * units * 0.0007, -0.13, 0.13));
+  }
+
+  adjustZoom(change) {
+    this.targetCameraZoom = THREE.MathUtils.clamp(this.targetCameraZoom + change, 0.78, 1.28);
+    this.requestFrame();
+  }
+
+  resetView() {
+    const difference = HOME_ROTATION - this.planetGroup.rotation.y;
+    this.targetRotation = this.planetGroup.rotation.y + Math.atan2(Math.sin(difference), Math.cos(difference));
+    this.targetRotationX = 0;
+    this.targetCameraZoom = 1;
+    this.requestFrame();
   }
 
   handlePlanetKeyDown(event) {
-    if (!this.active || this.portalMode) return;
+    if (!this.active || this.portalMode || event.ctrlKey || event.metaKey || event.altKey) return;
     let zoomDelta = 0;
     if (["Equal", "NumpadAdd"].includes(event.code)) zoomDelta = -0.08;
     if (["Minus", "NumpadSubtract"].includes(event.code)) zoomDelta = 0.08;
     if (!zoomDelta) return;
     event.preventDefault();
-    this.targetCameraZoom = THREE.MathUtils.clamp(
-      this.targetCameraZoom + zoomDelta,
-      0.78,
-      1.28
-    );
+    this.adjustZoom(zoomDelta);
   }
 
   handlePlanetPointerDown(event) {
-    if (!this.active || this.portalMode || this.selectedProject || event.button > 0) return;
+    if (!this.active || this.portalMode || this.selectedProject || event.button !== 0 || !event.isPrimary) return;
     this.draggingPlanet = true;
-    this.planetDragDistance = 0;
-    this.lastPlanetPointer = { x: event.clientX, y: event.clientY };
+    this.lastPlanetPointer = { x: event.clientX, y: event.clientY, id: event.pointerId };
     this.renderer.domElement.style.cursor = "grabbing";
     this.renderer.domElement.setPointerCapture?.(event.pointerId);
   }
 
   handlePlanetPointerMove(event) {
-    if (!this.draggingPlanet || !this.lastPlanetPointer) return;
+    if (!this.draggingPlanet || event.pointerId !== this.lastPlanetPointer.id) return;
     const dx = event.clientX - this.lastPlanetPointer.x;
     const dy = event.clientY - this.lastPlanetPointer.y;
-    this.planetDragDistance += Math.abs(dx) + Math.abs(dy);
     this.targetRotation += dx * 0.0062;
     this.targetRotationX = THREE.MathUtils.clamp(this.targetRotationX + dy * 0.0048, -0.9, 0.9);
-    this.lastPlanetPointer = { x: event.clientX, y: event.clientY };
+    this.lastPlanetPointer.x = event.clientX;
+    this.lastPlanetPointer.y = event.clientY;
+    this.requestFrame();
   }
 
   handlePlanetPointerUp(event) {
-    if (!this.draggingPlanet) return;
+    if (!this.draggingPlanet || event.pointerId !== this.lastPlanetPointer.id) return;
     this.draggingPlanet = false;
     this.lastPlanetPointer = null;
     this.renderer.domElement.style.cursor = "grab";
-    this.renderer.domElement.releasePointerCapture?.(event.pointerId);
+    if (this.renderer.domElement.hasPointerCapture(event.pointerId)) {
+      this.renderer.domElement.releasePointerCapture(event.pointerId);
+    }
   }
 
   setActive(active) {
     this.active = active;
     this.renderer.domElement.style.cursor = active ? "grab" : "default";
+    if (active) this.resize();
+    this.syncFrames();
+  }
+
+  setInView(inView) {
+    this.inView = inView;
+    this.syncFrames();
+  }
+
+  syncFrames() {
+    if (this.active && this.inView) {
+      this.requestFrame();
+    } else {
+      window.cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.lastTime = null;
+    }
+  }
+
+  requestFrame() {
+    if (this.active && this.inView && !this.frame) {
+      this.frame = window.requestAnimationFrame(this.animate);
+    }
   }
 
   enterPortal(onComplete) {
     if (this.portalMode) return;
+    if (this.reducedMotion) {
+      onComplete();
+      return;
+    }
     this.selectedProject = null;
     this.portalMode = true;
     this.portalProgress = 0;
@@ -479,6 +533,7 @@ export class DigitalPlanet {
     const localNormal = sphericalPosition(SHANGHAI.lat, SHANGHAI.lon, 1).normalize();
     this.portalTargetQuaternion = new THREE.Quaternion().setFromUnitVectors(localNormal, FRONT_VECTOR);
     this.portalCallback = onComplete;
+    this.requestFrame();
   }
 
   resetPortal() {
@@ -488,9 +543,8 @@ export class DigitalPlanet {
     this.cameraProgress = 0;
     this.targetCameraProgress = 0;
     this.planetGroup.scale.setScalar(this.basePlanetScale);
+    this.resetView();
     this.planetGroup.rotation.set(0, this.targetRotation, 0);
-    this.targetRotationX = 0;
-    this.host.style.opacity = "1";
     this.renderer.toneMappingExposure = 1.15;
     this.setActive(true);
   }
@@ -498,24 +552,27 @@ export class DigitalPlanet {
   updateCamera(delta) {
     const zoomDamping = this.reducedMotion ? 1 : 1 - Math.exp(-delta * 10);
     this.cameraZoom += (this.targetCameraZoom - this.cameraZoom) * zoomDamping;
+    const width = this.viewportWidth;
+    const height = this.viewportHeight;
+    const mobile = this.mobileLayout.matches;
     if (this.portalMode) {
       const progress = easeInOutCubic(this.portalProgress);
-      const mobile = window.innerWidth <= 900;
-      const startRadius = (mobile ? 6.5 : 5.55) * this.cameraZoom;
+      const startRadius = 5.55 * this.cameraZoom;
       const radius = THREE.MathUtils.lerp(startRadius, mobile ? 2.65 : 2.4, progress);
       const orbitAngle = Math.sin(progress * Math.PI) * THREE.MathUtils.degToRad(mobile ? 7 : 18);
-      this.camera.position.set(Math.sin(orbitAngle) * radius, THREE.MathUtils.lerp(mobile ? 0.72 : 0.05, 0.15, progress), Math.cos(orbitAngle) * radius);
+      this.camera.view.offsetX = (mobile ? 0 : width * 0.17) * (1 - progress);
+      this.camera.view.offsetY = (mobile ? height * 0.175 : 0) * (1 - progress);
+      this.camera.updateProjectionMatrix();
+      this.camera.position.set(Math.sin(orbitAngle) * radius, THREE.MathUtils.lerp(0.05, 0.15, progress), Math.cos(orbitAngle) * radius);
       this.camera.lookAt(0, 0, 0);
       return;
     }
     const damping = this.reducedMotion ? 1 : 1 - Math.exp(-delta * 2.8);
     this.cameraProgress += (this.targetCameraProgress - this.cameraProgress) * damping;
     const progress = 1 - Math.pow(1 - Math.min(1, Math.max(0, this.cameraProgress)), 3);
-    const mobile = window.innerWidth <= 900;
-    const radius = (mobile ? 6.5 : 5.55) * this.cameraZoom;
-    const angle = mobile ? 0 : THREE.MathUtils.degToRad(20) * progress;
-    this.camera.position.set(Math.sin(angle) * radius, mobile ? 0.72 : 0.05, Math.cos(angle) * radius);
-    this.camera.lookAt(mobile ? 0 : 1.1 * progress, mobile ? 0.45 : 0, 0);
+    const radius = 5.55 * this.cameraZoom * (1 + progress * 0.1);
+    this.camera.position.set(0, 0.05, radius);
+    this.camera.lookAt(0, 0, 0);
   }
 
   updateMarkers() {
@@ -531,7 +588,7 @@ export class DigitalPlanet {
         x: (projected.x * 0.5 + 0.5) * width,
         y: (-projected.y * 0.5 + 0.5) * height,
         visibility,
-        inView: visibility > -0.02 && projected.z < 1
+        inView: visibility > -0.02 && projected.z < 1 && Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1
       });
     });
     if (this.portalAnchor && this.onPortalPosition) {
@@ -543,40 +600,43 @@ export class DigitalPlanet {
         x: (projected.x * 0.5 + 0.5) * width,
         y: (-projected.y * 0.5 + 0.5) * height,
         visibility,
-        inView: visibility > -0.02 && projected.z < 1 && !this.portalMode
+        inView: visibility > -0.02 && projected.z < 1 && Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1 && !this.portalMode
       });
     }
   }
 
   resize() {
     if (!this.renderer || !this.camera) return;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const width = this.host.clientWidth;
+    const height = this.host.clientHeight;
+    if (!width || !height) return;
+    const mobile = this.mobileLayout.matches;
     this.viewportWidth = width;
     this.viewportHeight = height;
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, width < 700 ? 1.2 : 1.5));
-    this.renderer.setSize(width, height, false);
-    if (this.planetGroup) {
-      const mobile = width <= 900;
-      this.basePlanetScale = mobile ? 0.78 : 1;
-      if (!this.portalMode) this.planetGroup.scale.setScalar(this.basePlanetScale);
-      this.planetGroup.position.y = mobile ? 0.92 : 0;
+    this.camera.setViewOffset(width, height, mobile ? 0 : width * 0.17, mobile ? height * 0.175 : 0, width, height);
+    this.basePlanetScale = mobile ? Math.min(0.56, width * 1.08 / height) : Math.min(1, width / height);
+    if (!this.portalMode) this.planetGroup.scale.setScalar(this.basePlanetScale);
+    this.orbit.scale.setScalar(this.basePlanetScale);
+    if (this.active) {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.5));
+      this.renderer.setSize(width, height, false);
+      this.requestFrame();
     }
   }
 
   animate(time) {
-    const delta = Math.min(0.05, (time - this.lastTime) / 1000);
-    this.lastTime = time;
-    if (!this.active || document.hidden) {
-      window.requestAnimationFrame(this.animate);
+    this.frame = 0;
+    const interval = time - (this.lastTime ?? time - 16.7);
+    if (!this.draggingPlanet && !this.selectedProject && !this.portalMode && !this.reducedMotion &&
+        this.lastTime !== null && interval < 30) {
+      this.requestFrame();
       return;
     }
+    const delta = Math.min(0.05, interval / 1000);
+    this.lastTime = time;
     this.elapsed += delta;
     if (this.portalMode) {
-      const duration = this.reducedMotion ? 0.7 : 3.35;
-      this.portalProgress = Math.min(1, (this.elapsed - this.portalStart) / duration);
+      this.portalProgress = this.reducedMotion ? 1 : Math.min(1, (this.elapsed - this.portalStart) / 2.15);
       const eased = easeInOutCubic(this.portalProgress);
       this.planetGroup.quaternion.slerpQuaternions(this.portalStartQuaternion, this.portalTargetQuaternion, eased);
       // Keep the approach readable instead of letting the planet blow out into a
@@ -589,22 +649,16 @@ export class DigitalPlanet {
         this.portalCallback = null;
         callback();
       }
-    } else if (this.selectedProject) {
-      const damping = this.reducedMotion ? 1 : 1 - Math.exp(-delta * 2.2);
+    }
+    if (!this.portalMode) {
+      if (!this.selectedProject && !this.pointerPaused && !this.draggingPlanet && !this.reducedMotion) {
+        this.targetRotation += delta * 0.045;
+      }
+      const damping = this.reducedMotion ? 1 : 1 - Math.exp(-delta * (this.selectedProject ? 5.5 : 12));
       this.planetGroup.rotation.y += (this.targetRotation - this.planetGroup.rotation.y) * damping;
-    } else if (!this.pointerPaused && !this.draggingPlanet && !this.reducedMotion) {
-      this.planetGroup.rotation.y += delta * 0.025;
-      this.targetRotation = this.planetGroup.rotation.y;
+      this.planetGroup.rotation.x += (this.targetRotationX - this.planetGroup.rotation.x) * damping;
     }
-    if (!this.portalMode && !this.selectedProject) {
-      const dragDamping = this.reducedMotion ? 1 : 1 - Math.exp(-delta * 12);
-      this.planetGroup.rotation.y += (this.targetRotation - this.planetGroup.rotation.y) * dragDamping;
-      this.planetGroup.rotation.x += (this.targetRotationX - this.planetGroup.rotation.x) * dragDamping;
-      this.planetGroup.rotation.z = Math.sin(this.elapsed * 0.18) * 0.012;
-    }
-    this.pointCloud.material.opacity = 0.77 + Math.sin(this.elapsed * 1.3) * 0.09;
-    this.starField.rotation.y = this.elapsed * 0.0025;
-    if (this.portalCone) {
+    if (!this.reducedMotion) {
       this.portalCone.material.uniforms.time.value = this.elapsed;
       this.portalRings.forEach((ring, index) => {
         const pulse = 0.86 + ((Math.sin(this.elapsed * 2 + ring.userData.phase) + 1) * 0.14);
@@ -615,6 +669,6 @@ export class DigitalPlanet {
     this.updateCamera(delta);
     this.updateMarkers();
     this.renderer.render(this.scene, this.camera);
-    window.requestAnimationFrame(this.animate);
+    if (!this.reducedMotion) this.requestFrame();
   }
 }
