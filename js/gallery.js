@@ -32,6 +32,7 @@ const SCENE_CONFIG = {
 
 const CAMERA_MIN_DISTANCE = 2.55;
 const CAMERA_MAX_DISTANCE = 4.15;
+const ACTION_INTERACTION_DISTANCE = 34;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -263,6 +264,56 @@ function makeLabelTexture(project) {
   return texture;
 }
 
+function makeActionLabel(text, color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 160;
+  const context = canvas.getContext("2d");
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  context.fillStyle = "rgba(2, 8, 12, 0.76)";
+  context.strokeStyle = color;
+  context.lineWidth = 2;
+  const x = 24;
+  const y = 32;
+  const width = 464;
+  const height = 84;
+  const radius = 24;
+  context.beginPath();
+  context.moveTo(x + radius, y);
+  context.lineTo(x + width - radius, y);
+  context.quadraticCurveTo(x + width, y, x + width, y + radius);
+  context.lineTo(x + width, y + height - radius);
+  context.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  context.lineTo(x + radius, y + height);
+  context.quadraticCurveTo(x, y + height, x, y + height - radius);
+  context.lineTo(x, y + radius);
+  context.quadraticCurveTo(x, y, x + radius, y);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = color;
+  context.font = "600 34px Microsoft YaHei UI, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(text, 256, 74);
+
+  texture.needsUpdate = true;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false
+  }));
+  label.scale.set(1.18, 0.37, 1);
+  label.renderOrder = 100;
+  return label;
+}
+
 export class GalleryExperience {
   constructor(options) {
     this.renderer = options.renderer;
@@ -284,8 +335,10 @@ export class GalleryExperience {
     this.dragging = false;
     this.dragDistance = 0;
     this.hoveredProject = null;
+    this.hoveredAction = null;
     this.frameMeshes = [];
     this.frameGroups = [];
+    this.actionMeshes = [];
     this.ringMode = false;
     this.currentSceneIndex = 0;
     this.sceneNames = ["room", "dining", "art", "round"];
@@ -298,8 +351,13 @@ export class GalleryExperience {
     this.cameraYaw = 0;
     this.cameraPitch = 0;
     this.cameraDistance = 2;
+    this.cameraDistanceLimits = {
+      min: CAMERA_MIN_DISTANCE,
+      max: CAMERA_MAX_DISTANCE
+    };
     this.raycaster = new THREE.Raycaster();
     this.centerPointer = new THREE.Vector2(0, 0);
+    this.pointer = new THREE.Vector2();
     this.animate = this.animate.bind(this);
     this.resize = this.resize.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
@@ -400,7 +458,13 @@ export class GalleryExperience {
       event.preventDefault();
       this.adjustCameraDistance(0.22);
     }
-    if ((event.code === "KeyE" || event.code === "Enter") && this.hoveredProject) {
+    if ((event.code === "KeyE" || event.code === "Enter") && this.hoveredAction === "nextDesktopProject") {
+      event.preventDefault();
+      this.showNextDesktopProject();
+    } else if ((event.code === "KeyE" || event.code === "Enter") && this.hoveredAction === "openDesktopProject") {
+      event.preventDefault();
+      this.openProject(this.getActiveDesktopProject());
+    } else if ((event.code === "KeyE" || event.code === "Enter") && this.hoveredProject) {
       event.preventDefault();
       this.openProject(this.hoveredProject);
     }
@@ -433,15 +497,39 @@ export class GalleryExperience {
   handlePointerUp(event) {
     if (!this.active || !this.dragging) return;
     this.dragging = false;
-    if (this.dragDistance < 8 && this.hoveredProject) this.openProject(this.hoveredProject);
+    if (this.dragDistance < 8) {
+      const clickedAction = this.getPointerAction(event);
+      const action = clickedAction || this.hoveredAction;
+      if (action === "nextDesktopProject") {
+        this.showNextDesktopProject();
+      } else if (action === "openDesktopProject") {
+        this.openProject(this.getActiveDesktopProject());
+      } else if (this.hoveredProject) {
+        this.openProject(this.hoveredProject);
+      }
+    }
     this.canvas.releasePointerCapture?.(event.pointerId);
+  }
+
+  getPointerAction(event) {
+    if (!this.actionMeshes.length) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const intersections = this.raycaster.intersectObjects(this.actionMeshes, false);
+    return intersections.length && intersections[0].distance < ACTION_INTERACTION_DISTANCE
+      ? intersections[0].object.userData.action
+      : null;
   }
 
   adjustCameraDistance(delta) {
     this.cameraDistance = clamp(
       this.cameraDistance + delta,
-      CAMERA_MIN_DISTANCE,
-      CAMERA_MAX_DISTANCE
+      this.cameraDistanceLimits.min,
+      this.cameraDistanceLimits.max
     );
   }
 
@@ -527,6 +615,7 @@ export class GalleryExperience {
       const horizontalSize = Math.max(size.x, size.z, 1);
       room.scale.multiplyScalar(24 / horizontalSize);
     }
+    room.scale.multiplyScalar(scaleMultiplier);
     room.updateMatrixWorld(true);
     box = getVisibleMeshBounds(room);
     const floorAnchorBounds = alternate ? getMaterialBounds(room, "Floor_baked") : box;
@@ -623,6 +712,18 @@ export class GalleryExperience {
     if (gltf.animations[0]) this.earthMixer.clipAction(gltf.animations[0]).play();
   }
 
+  applyEarthPlacement(roomConfig = this.currentRoomConfig) {
+    if (!this.earth || !this.earthBaseTransform) return;
+    if (roomConfig?.earthPosition) {
+      this.earth.position.copy(roomConfig.earthPosition);
+      this.earth.position.y = this.floorLevel + (roomConfig.earthFloorOffset ?? 0.42);
+      this.earth.scale.copy(this.earthBaseTransform.scale).multiplyScalar(roomConfig.earthScale || 1);
+      return;
+    }
+    this.earth.position.copy(this.earthBaseTransform.position);
+    this.earth.scale.copy(this.earthBaseTransform.scale);
+  }
+
   setupPlayer(walkGltf, jogGltf, greetingGltf) {
     this.player = new THREE.Group();
     this.greetingModel = normalizeModel(greetingGltf.scene, 1.76);
@@ -675,18 +776,36 @@ export class GalleryExperience {
     const frontZ = this.collision ? 1.16 : wallZ - 6.6;
     const backZ = this.collision ? 6.85 : wallZ - 0.8;
     const frameY = floor + 1.55;
+    const layout = this.currentRoomConfig?.projectFrameLayout || {};
+    const defaultZOffset = layout.zOffset ?? -6.6;
+    const lastTwoZOffset = layout.lastTwoZOffset + layout.zOffset/2 ?? -0.8;
+    const lastTwoRotationY = layout.lastTwoRotationY ?? Math.PI;
+    const xOffset = frameWidth * (layout.xOffsetFrameWidthFactor ?? 0);
+    const firstFourXOffset = frameWidth * (layout.firstFourXOffsetFrameWidthFactor ?? 0);
+    const lastTwoAxis = layout.lastTwoAxis || "x";
+    const lastTwoZSpacing = spacing * (layout.lastTwoZSpacingFactor ?? 1);
 
     const N = this.projects.length;
     this.projects.forEach((project, index) => {
       const group = new THREE.Group();
       const isLastTwo = index >= N - 2;
       const extraGap = index > 0 && index < N - 2 ? spacing * 0.1 * index : 0;
+      let frameX = startX + extraGap + (isLastTwo ? index - N + 2 : index) * spacing  + (index === N - 1 ? spacing * 0.5 : 0) + xOffset;
+      let frameZ = wallZ + (isLastTwo ? lastTwoZOffset : defaultZOffset);
+      if (!isLastTwo) frameX += firstFourXOffset;
+
+      if (isLastTwo && lastTwoAxis === "z") {
+        const lastTwoIndex = index - (N - 2);
+        frameX = startX + xOffset;
+        frameZ = wallZ + lastTwoZOffset + (lastTwoIndex - 0.5) * lastTwoZSpacing;
+      }
+
       group.position.set(
-        startX + extraGap + (isLastTwo ? index - N + 2 : index) * spacing  + (index === N - 1 ? spacing * 0.5 : 0),
+        frameX,
         frameY,
         isLastTwo ? backZ : frontZ
       );
-      group.rotation.y = isLastTwo ? Math.PI : 0;
+      group.rotation.y = isLastTwo ? lastTwoRotationY : 0;
 
       const backing = new THREE.Mesh(
         new THREE.BoxGeometry(frameWidth + 0.18, frameHeight + 0.18, 0.08),
@@ -849,6 +968,7 @@ export class GalleryExperience {
     this.keys.clear();
     this.joystick.set(0, 0);
     this.hoveredProject = null;
+    this.hoveredAction = null;
     this.canvas.style.cursor = "default";
     this.onFocusProject?.(null);
   }
@@ -871,6 +991,7 @@ export class GalleryExperience {
   }
 
   openProject(project) {
+    if (!project?.url) return;
     window.open(project.url, "_blank", "noopener,noreferrer");
   }
 
@@ -928,6 +1049,7 @@ export class GalleryExperience {
     if (input.lengthSq() > 1) input.normalize();
     const moving = input.lengthSq() > 0.012;
     const running = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.mobileRunning;
+
     this.setMotion(moving, running);
 
     if (moving) {
@@ -968,17 +1090,30 @@ export class GalleryExperience {
 
   updateProjectFocus() {
     this.raycaster.setFromCamera(this.centerPointer, this.camera);
+    const actionIntersections = this.raycaster.intersectObjects(this.actionMeshes, false);
+    const nextAction = actionIntersections.length && actionIntersections[0].distance < ACTION_INTERACTION_DISTANCE
+      ? actionIntersections[0].object.userData.action
+      : null;
     const intersections = this.raycaster.intersectObjects(this.frameMeshes, false);
-    const next = intersections.length && intersections[0].distance < 9 ? intersections[0].object.userData.project : null;
-    if (next === this.hoveredProject) return;
+    const next = !nextAction && intersections.length && intersections[0].distance < 9
+      ? intersections[0].object.userData.project
+      : null;
+    const focusProject = next || (nextAction === "openDesktopProject" ? this.getActiveDesktopProject() : null);
+    if (next === this.hoveredProject && nextAction === this.hoveredAction) return;
     this.hoveredProject = next;
+    this.hoveredAction = nextAction;
     this.frameMeshes.forEach((mesh) => {
       const focused = mesh.userData.project === next;
       mesh.scale.setScalar(focused ? 1.035 : 1);
       mesh.material.color.set(focused ? 0xffffff : 0xdce5ee);
     });
-    this.canvas.style.cursor = next ? "pointer" : (this.dragging ? "grabbing" : "grab");
-    this.onFocusProject?.(next);
+    this.actionMeshes.forEach((mesh) => {
+      const focused = mesh.userData.action === nextAction;
+      mesh.scale.setScalar(focused ? 1.22 : 1);
+      if (mesh.material?.color) mesh.material.color.set(focused ? 0xffffff : 0x75e7ef);
+    });
+    this.canvas.style.cursor = next || nextAction ? "pointer" : (this.dragging ? "grabbing" : "grab");
+    this.onFocusProject?.(focusProject);
   }
 
   resize() {
@@ -1012,7 +1147,18 @@ export class GalleryExperience {
   updateCoords() {
     const el = document.getElementById("gallery-coords");
     if (!el || !this.player) return;
-    el.textContent = `x ${this.player.position.x.toFixed(2)} y ${this.player.position.y.toFixed(2)} z ${this.player.position.z.toFixed(2)}`;
+    const formatVec = (label, vector) => {
+      return `${label} x ${vector.x.toFixed(2)} y ${vector.y.toFixed(2)} z ${vector.z.toFixed(2)}`;
+    };
+    const playerScale = this.player.scale.x.toFixed(2);
+    el.textContent = [
+      `scene ${this.roomSceneIndex + 1} / ${this.roomScenes.length}`,
+      formatVec("player", this.player.position),
+      formatVec("camera", this.camera.position),
+      `yaw ${this.cameraYaw.toFixed(2)} pitch ${this.cameraPitch.toFixed(2)}`,
+      `zoom ${this.cameraDistance.toFixed(2)} min ${this.cameraDistanceLimits.min.toFixed(2)} max ${this.cameraDistanceLimits.max.toFixed(2)}`,
+      `playerScale ${playerScale}`
+    ].join("\n");
   }
 
   updateGreetingDialogPosition() {

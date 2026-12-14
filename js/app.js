@@ -48,6 +48,24 @@ let portalJourneyComplete = false;
 let currentLoadProgress = 0;
 let galleryRevealPending = false;
 
+function syncSceneMenuState() {
+  const activeIndex = gallery?.roomSceneIndex ?? 0;
+  gallerySceneMenu?.querySelectorAll(".gallery-scene-option").forEach((button) => {
+    button.classList.toggle("is-active", Number(button.dataset.sceneIndex) === activeIndex);
+  });
+}
+
+function setSceneMenuOpen(open) {
+  if (!gallerySceneMenu || !gallerySwitch) return;
+  gallerySceneMenu.hidden = !open;
+  gallerySwitch.setAttribute("aria-expanded", String(open));
+  if (open) syncSceneMenuState();
+}
+
+function toggleSceneMenu() {
+  setSceneMenuOpen(Boolean(gallerySceneMenu?.hidden));
+}
+
 function updateMarkerPosition(id, position) {
   const marker = markerElements.get(id);
   if (!marker) return;
@@ -384,6 +402,10 @@ function initialize() {
     ensureGalleryLoaded().catch(showGalleryError);
   });
   window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !gallerySceneMenu?.hidden) {
+      setSceneMenuOpen(false);
+      return;
+    }
     if (event.key === "Escape" && selectedProject) {
       closeProject();
       return;
