@@ -7,6 +7,7 @@ const MODEL_URLS = {
   art: "models/art_gallery.glb?v=2",
   round: "models/gallery_round_flatfloor_baked.glb?v=2",
   earth: "models/planet_earth.glb?v=2",
+  head: "models/lancy-head.glb?v=3",
   greeting: "models/greeting_waving_110_frames_loop.glb",
   walk: "models/male_slow_walk_40_frames_loop.glb",
   jog: "models/male_jogging_30_frames_loop.glb"
@@ -16,6 +17,7 @@ const MODEL_URLS = {
 const MODEL_WEIGHTS = {
   [MODEL_URLS.room]: 3429812,
   [MODEL_URLS.earth]: 4763176,
+  [MODEL_URLS.head]: 176916,
   [MODEL_URLS.greeting]: 435796,
   [MODEL_URLS.walk]: 348828,
   [MODEL_URLS.jog]: 331568
@@ -33,6 +35,106 @@ const CAMERA_MAX_DISTANCE = 4.15;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+// art_gallery.glb combines several walls and both levels in single meshes.
+// Keep their triangles, but use simple boxes for the many small furnishings.
+function buildArtCollision(room) {
+  const obstacles = [];
+  const floors = [];
+  const size = new THREE.Vector3();
+  room.traverseVisible((mesh) => {
+    if (!mesh.isMesh) return;
+    const bounds = new THREE.Box3().setFromObject(mesh);
+    bounds.getSize(size);
+    if (Math.max(size.x, size.z) < 2) {
+      obstacles.push({ bounds });
+      return;
+    }
+    const { index, attributes } = mesh.geometry;
+    const vertex = (i) => new THREE.Vector3()
+      .fromBufferAttribute(attributes.position, index ? index.getX(i) : i)
+      .applyMatrix4(mesh.matrixWorld);
+    const count = index ? index.count : attributes.position.count;
+    for (let i = 0; i < count; i += 3) {
+      const triangle = new THREE.Triangle(vertex(i), vertex(i + 1), vertex(i + 2));
+      const { a, b, c } = triangle;
+      obstacles.push({ bounds: new THREE.Box3().setFromPoints([a, b, c]), triangle });
+      if (Math.abs(triangle.getNormal(size).y) > 0.9) floors.push(triangle);
+    }
+  });
+  return { obstacles, floors };
+}
+
+function artFloorAt(floors, position) {
+  const ray = new THREE.Ray(position.clone(), new THREE.Vector3(0, -1, 0));
+  ray.origin.y += 0.12;
+  const hit = new THREE.Vector3();
+  let height = -Infinity;
+  for (const { a, b, c } of floors) {
+    if (ray.intersectTriangle(a, b, c, false, hit)) height = Math.max(height, hit.y);
+  }
+  return height;
+}
+
+function moveInArtGallery(position, next, collision) {
+  const body = new THREE.Box3();
+  // Resolve axes independently so diagonal movement slides along walls.
+  for (const axis of ["x", "z"]) {
+    if (position[axis] === next[axis]) continue;
+    const candidate = position.clone();
+    candidate[axis] = next[axis];
+    const floor = artFloorAt(collision.floors, candidate);
+    if (floor < position.y - 0.12) continue;
+    const { x, z } = candidate;
+    body.min.set(x - 0.32, floor + 0.12, z - 0.32);
+    body.max.set(x + 0.32, floor + 1.25, z + 0.32);
+    const blocked = collision.obstacles.some(({ bounds, triangle }) =>
+      body.intersectsBox(bounds) && (!triangle || body.intersectsTriangle(triangle))
+    );
+    if (!blocked) position.set(x, floor, z);
+  }
+}
+
+function constrainArtCamera(camera, target, { obstacles, globe }) {
+  const offset = camera.position.clone().sub(target);
+  let distance = offset.length();
+  const ray = new THREE.Ray(target, offset.normalize());
+  const hit = new THREE.Vector3();
+  if (ray.intersectSphere(globe, hit)) {
+    distance = Math.min(distance, Math.max(0.05, target.distanceTo(hit) - 0.16));
+  }
+  for (const { bounds, triangle } of obstacles) {
+    if (!ray.intersectBox(bounds, hit)) continue;
+    if (triangle && !ray.intersectTriangle(triangle.a, triangle.b, triangle.c, false, hit)) continue;
+    distance = Math.min(distance, Math.max(0.05, target.distanceTo(hit) - 0.16));
+  }
+  ray.at(distance, camera.position);
+}
+
+function replacePlayerHead(model, portrait) {
+  // All three clips use the same lpMaleG mesh in a centimetre-scale T-pose.
+  const body = model.getObjectByProperty("isSkinnedMesh", true);
+  const joint = body?.skeleton.bones.findIndex((bone) => bone.name.endsWith("Head_06"));
+  if (!body || joint < 0 || !body.geometry.index) return;
+
+  const { index, attributes: { position } } = body.geometry;
+  const retained = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    const b = index.getX(i + 1);
+    const c = index.getX(i + 2);
+    if (Math.max(position.getY(a), position.getY(b), position.getY(c)) <= 160.3) {
+      retained.push(a, b, c);
+    }
+  }
+  body.geometry.setIndex(retained);
+
+  // Convert the portrait from bind-pose coordinates into head joint space.
+  const head = portrait.clone();
+  head.applyMatrix4(body.bindMatrix);
+  head.applyMatrix4(body.skeleton.boneInverses[joint]);
+  body.skeleton.bones[joint].add(head);
 }
 
 function normalizeModel(model, targetHeight) {
@@ -373,12 +475,16 @@ export class GalleryExperience {
         }, reject);
       });
 
-      const [room, earth, greeting, walk, jog] = await Promise.all([
+      const [room, earth, greeting, walk, jog, portrait] = await Promise.all([
         loadOne(MODEL_URLS.room),
         loadOne(MODEL_URLS.earth),
         loadOne(MODEL_URLS.greeting),
         loadOne(MODEL_URLS.walk),
-        loadOne(MODEL_URLS.jog)
+        loadOne(MODEL_URLS.jog),
+        loadOne(MODEL_URLS.head).catch((error) => {
+          console.warn("Using the original gallery avatar", error);
+          return null;
+        })
       ]);
 
       this.setupRoom(room.scene);
@@ -386,6 +492,11 @@ export class GalleryExperience {
       this.setRoom(room.scene);
       this.setupEarth(earth);
       this.setupPlayer(walk, jog, greeting);
+      if (portrait) {
+        for (const model of [this.greetingModel, this.slowModel, this.jogModel]) {
+          replacePlayerHead(model, portrait.scene);
+        }
+      }
       this.createProjectFrames();
       this.loaded = true;
       onProgress?.(1);
@@ -449,6 +560,20 @@ export class GalleryExperience {
 
   setRoom(room) {
     this.room = room;
+    if (room === this.rooms.art) {
+      this.artCollision ??= buildArtCollision(room);
+      this.collision = {
+        floors: this.artCollision.floors,
+        obstacles: [...this.artCollision.obstacles],
+        // The floating globe clears the avatar but can obscure the camera.
+        globe: new THREE.Sphere(new THREE.Vector3(-2, 3, -6.5), 1.35)
+      };
+      room.userData.floorLevel = artFloorAt(this.collision.floors, new THREE.Vector3(
+        SCENE_CONFIG.art.playerX, room.userData.roomBounds.max.y, SCENE_CONFIG.art.playerZ
+      ));
+    } else {
+      this.collision = null;
+    }
     this.roomBounds = room.userData.roomBounds;
     this.floorLevel = room.userData.floorLevel;
     const roomSize = this.roomBounds.getSize(new THREE.Vector3());
@@ -492,6 +617,8 @@ export class GalleryExperience {
     earth.add(earthFillLight);
     this.scene.add(earth);
     this.earth = earth;
+    this.earthOrigin = earth.position.clone();
+    this.earthOrigin.y -= floor;
     this.earthMixer = new THREE.AnimationMixer(earth);
     if (gltf.animations[0]) this.earthMixer.clipAction(gltf.animations[0]).play();
   }
@@ -538,13 +665,15 @@ export class GalleryExperience {
       return;
     }
 
-    // Default layout: all frames in a single horizontal row on the back wall.
+    // The two inner wall faces in art_gallery.glb are at z=0.95 and z=7.04.
     const frameWidth = clamp(size.x * 0.12, 1.4, 1.8);
     const frameHeight = frameWidth * 0.625;
     const spacing = frameWidth + 0.18;
     const totalWidth = (this.projects.length - 1) * spacing;
     const startX = center.x - totalWidth;
     const wallZ = (bounds.min.z + bounds.max.z) / 2 + size.z * 0.35;
+    const frontZ = this.collision ? 1.16 : wallZ - 6.6;
+    const backZ = this.collision ? 6.85 : wallZ - 0.8;
     const frameY = floor + 1.55;
 
     const N = this.projects.length;
@@ -555,7 +684,7 @@ export class GalleryExperience {
       group.position.set(
         startX + extraGap + (isLastTwo ? index - N + 2 : index) * spacing  + (index === N - 1 ? spacing * 0.5 : 0),
         frameY,
-        isLastTwo ? wallZ - 0.8 : wallZ - 6.6
+        isLastTwo ? backZ : frontZ
       );
       group.rotation.y = isLastTwo ? Math.PI : 0;
 
@@ -575,6 +704,7 @@ export class GalleryExperience {
       screen.userData.baseScale = 1;
       group.add(screen);
       this.scene.add(group);
+      if (this.collision) this.collision.obstacles.push({ bounds: new THREE.Box3().setFromObject(group) });
       this.frameMeshes.push(screen);
       this.frameGroups.push(group);
     });
@@ -582,7 +712,6 @@ export class GalleryExperience {
 
   async switchScene() {
     if (!this.active || this.switchButton.disabled) return;
-    const previousFloorLevel = this.floorLevel;
     const nextIndex = (this.currentSceneIndex + 1) % this.sceneNames.length;
     const nextSceneName = this.sceneNames[nextIndex];
     let nextRoom = this.rooms[nextSceneName];
@@ -624,7 +753,14 @@ export class GalleryExperience {
     });
 
     this.setRoom(nextRoom);
-    this.earth.position.y += this.floorLevel - previousFloorLevel;
+    this.earth.position.copy(this.earthOrigin);
+    if (this.collision) {
+      // The origin straddles the ramp. Place the globe in the open lower hall.
+      this.earth.position.x += this.collision.globe.center.x;
+      this.earth.position.z += this.collision.globe.center.z;
+    } else {
+      this.earth.position.y += this.floorLevel;
+    }
 
     this.renderer.toneMappingExposure = 0.92;
     this.createProjectFrames();
@@ -632,7 +768,7 @@ export class GalleryExperience {
     const { playerX, playerZ, label } = SCENE_CONFIG[nextSceneName];
     this.player.position.set(
       clamp(playerX, this.walkBounds.minX, this.walkBounds.maxX),
-      this.floorLevel + 0.4,
+      this.floorLevel + (this.collision ? 0 : 0.4),
       clamp(playerZ, this.walkBounds.minZ, this.walkBounds.maxZ)
     );
     this.sceneName.textContent = label;
@@ -803,7 +939,8 @@ export class GalleryExperience {
       next.x = clamp(next.x, this.walkBounds.minX, this.walkBounds.maxX);
       next.z = clamp(next.z, this.walkBounds.minZ, this.walkBounds.maxZ);
 
-      this.player.position.copy(next);
+      if (this.collision) moveInArtGallery(this.player.position, next, this.collision);
+      else this.player.position.copy(next);
       const targetYaw = Math.atan2(direction.x, direction.z);
       let angleDifference = targetYaw - this.player.rotation.y;
       angleDifference = Math.atan2(Math.sin(angleDifference), Math.cos(angleDifference));
@@ -825,6 +962,7 @@ export class GalleryExperience {
     ));
     const damping = 1 - Math.exp(-Math.max(0.001, delta) * 8);
     this.camera.position.lerp(desired, damping);
+    if (this.collision) constrainArtCamera(this.camera, target, this.collision);
     this.camera.lookAt(target);
   }
 
