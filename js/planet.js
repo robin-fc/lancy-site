@@ -286,6 +286,7 @@ export class DigitalPlanet {
     });
     const segments = [];
     pairs.forEach(([fromIndex, toIndex]) => {
+      if (!this.projects[fromIndex] || !this.projects[toIndex]) return;
       const start = this.markerPositions.get(this.projects[fromIndex].id);
       const end = this.markerPositions.get(this.projects[toIndex].id);
       const middle = start.clone().add(end).normalize().multiplyScalar(1.91);

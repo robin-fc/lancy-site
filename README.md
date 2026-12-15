@@ -4,16 +4,11 @@ Lancy（兰心）AI 实验室个人作品站。首页由 3D 工作台、全息�
 
 ## 项目介绍
 
-展示多个 AI 工作流项目：
+目前仅开放简历工作台，其余项目入口已隐藏。
 
 | 项目 | 链接 | 说明 |
 |------|------|------|
 | 📄 简历工作台 | [resume.lancy.site](https://resume.lancy.site) | 简历编辑、本地关键词与 ATS 检查 |
-| 🛒 商品视频制作台 | [ecommerce.lancy.site](https://ecommerce.lancy.site) | 脚本、镜头素材与本地静音视频导出 |
-| 📝 墨刻公众号排版 | [blog.lancy.site](https://blog.lancy.site) | Markdown / 富文本排版与微信复制 |
-| 📈 A 股研究台 | [stock.lancy.site](https://stock.lancy.site) | 历史日线、指标筛选与本地研究笔记 |
-| 🎨 拾光海报 | [poster.lancy.site](https://poster.lancy.site) | 模板编辑与 PNG / SVG 导出 |
-| 📈 量化研究与回测 | [quant.lancy.site](https://quant.lancy.site) | 现货做多策略的本地历史回测 |
 
 ## SEO / AI 搜索优化
 
