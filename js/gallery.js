@@ -591,7 +591,6 @@ export class GalleryExperience {
       const horizontalSize = Math.max(size.x, size.z, 1);
       room.scale.multiplyScalar(24 / horizontalSize);
     }
-    room.scale.multiplyScalar(scaleMultiplier);
     room.updateMatrixWorld(true);
     box = getVisibleMeshBounds(room);
     const floorAnchorBounds = alternate ? getMaterialBounds(room, "Floor_baked") : box;
@@ -1128,7 +1127,7 @@ export class GalleryExperience {
     };
     const playerScale = this.player.scale.x.toFixed(2);
     el.textContent = [
-      `scene ${this.roomSceneIndex + 1} / ${this.roomScenes.length}`,
+      `scene ${this.currentSceneIndex + 1} / ${this.sceneNames.length}`,
       formatVec("player", this.player.position),
       formatVec("camera", this.camera.position),
       `yaw ${this.cameraYaw.toFixed(2)} pitch ${this.cameraPitch.toFixed(2)}`,
