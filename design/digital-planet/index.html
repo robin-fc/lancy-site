@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080f23">
+  <meta name="robots" content="noindex">
+  <title>我的小宇宙 · 兰心 AI 实验室</title>
+  <link rel="stylesheet" href="sample.css?v=atlas">
+</head>
+<body>
+  <main aria-label="兰心的小宇宙">
+    <div class="stage">
+      <div id="space" aria-hidden="true"></div>
+      <img id="poster" alt="" hidden>
+      <header>
+        <div class="identity">
+          <a class="brand" href="../../">LANCY</a>
+          <button id="sound" aria-label="环境声" aria-pressed="false" title="开启环境声" hidden>
+            <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </button>
+        </div>
+        <div class="links">
+          <button id="archive" hidden>艺廊</button>
+          <a class="resume" href="https://resume.lancy.site" target="_blank" rel="noopener">简历工作台 ↗</a>
+          <button id="settings" aria-label="显示与声音设置" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h5m4 0h11M2 17h11m4 0h5"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg></button>
+        </div>
+      </header>
+      <div id="message" role="status">正在唤醒星球…</div>
+      <noscript><style>#message{display:none}#space{background:center/contain no-repeat url(still-orbit.jpg)}</style></noscript>
+      <footer hidden>
+        <div class="buttons">
+          <button id="left" aria-label="向左旋转" title="向左旋转">←</button>
+          <button id="right" aria-label="向右旋转" title="向右旋转">→</button>
+          <button id="reset">复位</button>
+          <button id="play">暂停</button>
+          <button id="leave" hidden>退出探索</button>
+        </div>
+        <div class="actions">
+          <button id="extra" aria-label="让小岚逗猫" title="让小岚逗猫" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 13Q3 11 4 4L9 8Q12 7 15 8L20 4Q21 10 20 13C21 24 3 24 4 13Z M8 12V14 M16 12V14 M11 16H13"/>
+            </svg>
+          </button>
+          <button id="visit" hidden>进入工作室</button>
+          <button id="edit" hidden>编辑简历</button>
+          <button id="next" aria-label="滚动探索" title="滚动探索">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg>
+            <span hidden>自由探索</span>
+          </button>
+        </div>
+        <nav class="chapter" aria-label="故事章节">
+          <button aria-label="第一幕 日常" aria-current="step">01</button>
+          <button aria-label="第二幕 收工">02</button>
+          <button aria-label="第三幕 回家">03</button>
+          <button aria-label="第四幕 一页纸">04</button>
+          <button aria-label="第五幕 晚安">05</button>
+        </nav>
+        <select id="atlas" aria-label="前往大洲" hidden>
+          <option value="" disabled>前往大洲</option>
+          <option value="121,32">亚洲 · 上海</option>
+          <option value="2,49">欧洲 · 巴黎</option>
+          <option value="27,26">非洲 · 吉萨</option>
+          <option value="-76,41">北美洲 · 纽约</option>
+          <option value="-46,-21">南美洲 · 里约</option>
+          <option value="147,-32">大洋洲 · 悉尼</option>
+          <option value="-53,-76">南极洲 · 科考站</option>
+        </select>
+        <div class="zoom" hidden>
+          <button id="out" aria-label="缩小">−</button>
+          <output id="ratio">100%</output>
+          <button id="in" aria-label="放大">+</button>
+        </div>
+      </footer>
+      <section id="museum" aria-label="兰心艺廊" hidden>
+        <button id="back">← 返回星球</button>
+        <button id="gallery-switch" aria-label="切换场景"><span id="gallery-scene-name" role="status"></span>　→</button>
+        <div id="load-panel" role="status">
+          <span id="load-text"></span>
+          <progress max="1"></progress>
+          <button id="retry" hidden>重新载入</button>
+        </div>
+        <div id="museum-controls" hidden>
+          <button id="exhibit">简历工作台 ↗</button>
+          <div id="stick" aria-label="移动摇杆"><span></span></div>
+          <small>WASD 移动　·　拖动环视　·　滚轮缩放</small>
+        </div>
+      </section>
+      <output id="stats" hidden></output>
+    </div>
+  </main>
+  <dialog id="options" aria-labelledby="opt-title">
+    <button class="close" aria-label="关闭设置" autofocus>×</button>
+    <h2 id="opt-title">显示与声音</h2>
+    <fieldset>
+      <legend>画质</legend>
+      <div id="levels">
+        <button data-level="auto">自动</button>
+        <button data-level="high">精细</button>
+        <button data-level="low">轻量</button>
+        <button data-level="static">静态</button>
+      </div>
+      <small id="quality"></small>
+    </fieldset>
+    <label class="volume">环境声音量 <input type="range" min="0" max="100" value="68"></label>
+    <button id="skip" hidden>跳过故事</button>
+    <details><summary>模型与素材署名</summary><div id="credits">
+<p>模型沿用站内资源，调整了比例、灯光、画框贴图和角色头像。星球、书桌与环境声为本项目制作。</p>
+<p><a href="https://sketchfab.com/3d-models/art-gallery-19d60af5ca724b728af5ac3cc7380f5e" target="_blank" rel="noopener">Art Gallery</a> · xerxes.2000a · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY-4.0</a></p>
+<p><a href="https://sketchfab.com/3d-models/dining-room-kichen-baked-4831c2ce6a0044d9bee9eacefcc0f2bd" target="_blank" rel="noopener">Dining room | Kichen baked</a> · ChristyHsu · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY-4.0</a></p>
+<p><a href="https://sketchfab.com/3d-models/gallery-round-flatfloor-baked-2cde3a18892040719a0e9d903d95a43d" target="_blank" rel="noopener">Gallery Round flatfloor (baked)</a> · Elin · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY-4.0</a></p>
+<p><a href="https://sketchfab.com/3d-models/greeting-waving-110-frames-loop-dd18f016797e484ca2e1e3faddab61be" target="_blank" rel="noopener">Greeting Waving (110 frames loop)</a> · Denys Almaral · <a href="https://sketchfab.com/licenses" target="_blank" rel="noopener">SKETCHFAB Standard</a></p>
+<p><a href="https://sketchfab.com/3d-models/male-jogging-30-frames-loop-a43e5f5cb96b44f39eaa8083c56dafe6" target="_blank" rel="noopener">Male Jogging (30 frames loop)</a> · Denys Almaral · <a href="https://sketchfab.com/licenses" target="_blank" rel="noopener">SKETCHFAB Standard</a></p>
+<p><a href="https://sketchfab.com/3d-models/male-slow-walk-40-frames-loop-44b52c09d8de40ecb9c8322dc6def8c3" target="_blank" rel="noopener">Male Slow Walk (40 frames loop)</a> · Denys Almaral · <a href="https://sketchfab.com/licenses" target="_blank" rel="noopener">SKETCHFAB Standard</a></p>
+<p><a href="https://sketchfab.com/3d-models/room-diorama-model-5b51ae0e29824c44be9af54f9e9c2b88" target="_blank" rel="noopener">Room Diorama Model</a> · mechamocha · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY-4.0</a></p>
+<p>Urbanist · SIL OFL 1.1　 Three.js · MIT</p>
+</div></details>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <button class="close" aria-label="返回书桌" autofocus>×</button>
+    <h2 id="editor-title">一页简历</h2>
+    <div class="spread">
+      <form id="profile">
+        <label>姓名<input name="author" maxlength="18" value="兰心"></label>
+        <label>应聘方向<input name="role" maxlength="24" value="独立开发者"></label>
+        <label>项目名称<input name="project" maxlength="32" value="数字星球"></label>
+        <label>项目经历<textarea name="summary" rows="3" maxlength="180">用 JavaScript 和 Three.js 搭建五幕互动场景，为手机提供轻量模型。</textarea></label>
+        <label>技能<input name="skills" maxlength="60" value="JavaScript、Three.js、Blender"></label>
+        <label>岗位关键词<input name="keywords" maxlength="64" value="Three.js、动画、JavaScript"></label>
+        <output id="check" aria-live="polite"></output>
+      </form>
+      <article id="proof" aria-label="简历预览">
+        <div class="paper-mark" aria-hidden="true"></div>
+        <h2 data-field="author"></h2><p data-field="role"></p>
+        <h3>项目经历</h3><strong data-field="project"></strong><p data-field="summary"></p>
+        <h3>技能</h3><p data-field="skills"></p>
+      </article>
+    </div>
+    <div class="exports"><small>仅在本页编辑，刷新后清空</small><button id="download">导出 Markdown</button><button id="print">打印 / PDF</button></div>
+  </dialog>
+  <script type="module" src="entry.js?v=atlas"></script>
+</body>
+</html>
