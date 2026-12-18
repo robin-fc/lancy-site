@@ -4,9 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080f23">
-  <meta name="robots" content="noindex">
-  <title>我的小宇宙 · 兰心 AI 实验室</title>
-  <link rel="stylesheet" href="sample.css?v=atlas">
+  <meta name="description" content="和兰心、小岚一起漫游数字星球，从七大洲的微缩地标回到上海的工作室，探索作品和艺廊。">
+  <link rel="canonical" href="https://lancy.site/design/digital-planet/">
+  <meta property="og:title" content="数字星球 · 我的小宇宙">
+  <meta property="og:image" content="https://lancy.site/design/digital-planet/still-orbit.jpg">
+  <title>数字星球 · 我的小宇宙 · 兰心 AI 实验室</title>
+  <link rel="stylesheet" href="sample.css?v=nav1">
 </head>
 <body>
   <main aria-label="兰心的小宇宙">
@@ -14,48 +17,53 @@
       <div id="space" aria-hidden="true"></div>
       <img id="poster" alt="" hidden>
       <header>
-        <div class="identity">
-          <a class="brand" href="../../">LANCY</a>
+        <a class="brand" href="../../" aria-label="LANCY 返回首页" title="返回首页">
+          <svg viewBox="0 0 44 48" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"><path d="M22 2 42 13v22L22 46 2 35V13Z M2 13l20 11 20-11M22 24v22M9 22v9l7 4M29 25l6-3v9l-6 3"/></svg>
+          LANCY
+        </a>
+        <div class="tools">
           <button id="sound" aria-label="环境声" aria-pressed="false" title="开启环境声" hidden>
             <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
           </button>
-        </div>
-        <div class="links">
-          <button id="archive" hidden>艺廊</button>
-          <a class="resume" href="https://resume.lancy.site" target="_blank" rel="noopener">简历工作台 ↗</a>
-          <button id="settings" aria-label="显示与声音设置" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h5m4 0h11M2 17h11m4 0h5"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg></button>
+          <button id="play" aria-label="暂停" title="暂停" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7Z"/></svg>
+          </button>
+          <details id="menu">
+            <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg><span>菜单</span></summary>
+            <nav aria-label="星球菜单">
+              <button id="explore" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 .01 0M16 8l-2.5 5.5L8 16l2.5-5.5Z"/></svg>自由探索</button>
+              <button id="archive" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15 8h.1"/></svg>艺廊</button>
+              <a class="resume" href="https://resume.lancy.site" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5ZM14 3v5h5M9 12h6M9 16h4"/></svg>简历工作台<span aria-hidden="true">↗</span></a>
+              <button id="settings" aria-label="显示与声音设置" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h5m4 0h11M2 17h11m4 0h5"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg>显示与声音</button>
+              <div class="view-tools" role="group" aria-label="视角控制" hidden>
+                <button id="left" aria-label="向左旋转" title="向左旋转"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M5 10h10a5 5 0 0 1 0 10h-2"/></svg></button>
+                <button id="reset">复位</button>
+                <button id="right" aria-label="向右旋转" title="向右旋转"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l5 5-5 5M19 10H9a5 5 0 0 0 0 10h2"/></svg></button>
+              </div>
+            </nav>
+          </details>
         </div>
       </header>
       <div id="message" role="status">正在唤醒星球…</div>
       <noscript><style>#message{display:none}#space{background:center/contain no-repeat url(still-orbit.jpg)}</style></noscript>
       <footer hidden>
-        <div class="buttons">
-          <button id="left" aria-label="向左旋转" title="向左旋转">←</button>
-          <button id="right" aria-label="向右旋转" title="向右旋转">→</button>
-          <button id="reset">复位</button>
-          <button id="play">暂停</button>
-          <button id="leave" hidden>退出探索</button>
-        </div>
+        <nav class="chapter" aria-label="故事章节">
+          <button aria-label="第一幕 日常" aria-current="step">日常</button>
+          <button aria-label="第二幕 上海">上海</button>
+          <button aria-label="第三幕 工作室">工作室</button>
+          <button aria-label="第四幕 简历">简历</button>
+          <button aria-label="第五幕 晚安">晚安</button>
+        </nav>
         <div class="actions">
           <button id="extra" aria-label="让小岚逗猫" title="让小岚逗猫" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 13Q3 11 4 4L9 8Q12 7 15 8L20 4Q21 10 20 13C21 24 3 24 4 13Z M8 12V14 M16 12V14 M11 16H13"/>
-            </svg>
+            </svg>逗猫
           </button>
-          <button id="visit" hidden>进入工作室</button>
-          <button id="edit" hidden>编辑简历</button>
-          <button id="next" aria-label="滚动探索" title="滚动探索">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg>
-            <span hidden>自由探索</span>
-          </button>
+          <button id="edit" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 16 4l4 4-12 12H4ZM13 7l4 4"/></svg>编辑简历</button>
+          <button id="next"><span>下一幕</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
         </div>
-        <nav class="chapter" aria-label="故事章节">
-          <button aria-label="第一幕 日常" aria-current="step">01</button>
-          <button aria-label="第二幕 收工">02</button>
-          <button aria-label="第三幕 回家">03</button>
-          <button aria-label="第四幕 一页纸">04</button>
-          <button aria-label="第五幕 晚安">05</button>
-        </nav>
+        <button id="leave" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>退出探索</button>
         <select id="atlas" aria-label="前往大洲" hidden>
           <option value="" disabled>前往大洲</option>
           <option value="121,32">亚洲 · 上海</option>
@@ -138,6 +146,6 @@
     </div>
     <div class="exports"><small>仅在本页编辑，刷新后清空</small><button id="download">导出 Markdown</button><button id="print">打印 / PDF</button></div>
   </dialog>
-  <script type="module" src="entry.js?v=atlas"></script>
+  <script type="module" src="entry.js?v=nav1"></script>
 </body>
 </html>

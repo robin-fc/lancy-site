@@ -681,31 +681,6 @@ def boat():
     build("Yacht",True)
 
 
-def cloud():
-    # Horizontal banks with a curled ridge on the longest lobe.
-    for x,y,z,r in [(-.18,0,0,.051),(-.112,0,.019,.077),(-.018,0,.046,.106),
-                    (.083,0,.023,.079),(.154,0,.004,.055),(.21,0,-.008,.033),
-                    (-.102,-.052,.003,.061),(.061,-.052,.003,.052)]:
-        oval(x,y,z,1.29*r,.87*r,.78*r,white,20,12)
-    if not lite:
-        last = []
-        for j in range(38):
-            a = j*.22
-            r = .004+.009*a
-            x,z = -.02+r*cos(a),.042+r*sin(a)
-            y = -.092+.03*(r/.08)**2
-            row = []
-            for k in range(7):
-                u = tau*k/7
-                v = .003+.0016*a
-                row.append(point(x+cos(a)*cos(u)*v,y+sin(u)*v,z+sin(a)*cos(u)*v,white))
-            if last:
-                connect(last,row,True)
-            last = row
-    gradient(0,-.045,.095,.12)
-    build("Cloud",True)
-
-
 def scout():
     global basis
     basis = identity
@@ -781,7 +756,8 @@ villa(False)
 houses()
 lighthouse()
 boat()
-cloud()
+# The cloud deck and atmosphere are drawn by shaders in sample.js, so the
+# rigid instanced cloud banks are no longer part of the exported model.
 oval(0,0,0,1,1,1,white,96,56)
 build("Ocean")
 
@@ -837,13 +813,6 @@ for i in range(1,16):
             oval(.00116*i+r*cos(a),r*sin(a),.034*i+.008,.005,.005,.006,gold,5,3)
 build("Windows")
 bridge()
-
-# Anchor each cloud in the tangent frame above open water. The viewer
-# damps foreshortening of the long axis near the limb of the planet.
-for lon,lat,size in [(65,4,.72),(87,-36,.94),(165,12,.86),(-163,38,.8),(-142,-12,1.02),
-                     (-99,-32,.68),(-34,28,.84),(-18,-19,.97),(12,-52,.64),(-152,-48,.72)]:
-    place(earth(lon,lat),0,0,.185)
-    stamp("Cloud",size)
 
 for lon,lat,size in [(146,17,.91),(118,-15,.7),(172,-23,.97),(82,-12,.82),
                      (-146,12,1.1),(-108,-8,.89),(-31,4,.99),(5,-35,.94)]:

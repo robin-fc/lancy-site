@@ -247,10 +247,12 @@ export function makeStudio(profile,hand) {
     .multiplyScalar(bench.scale.x).add(bench.position);
   const cradle = new THREE.Vector3(.71,.6,-.21);
   const {play,cat,toy} = makePlay(room,bench,hand);
+  // A smaller cutting sits on the left end of the workbench top (local y 1.02),
+  // clear of the monitor stand, so it never crosses the tabletop edge.
   const sprout = plant.clone();
-  sprout.position.set(-.99,0,-.09);
-  sprout.scale.setScalar(1.11);
-  scene.add(sprout);
+  sprout.position.set(-1.38,1.022,-.2);
+  sprout.scale.setScalar(1.08);
+  bench.add(sprout);
   const mug = cup.clone();
   mug.position.set(2.79,1.025,-.69);
   mug.scale.setScalar(.85);

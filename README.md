@@ -1,6 +1,6 @@
 # lancy.site
 
-Lancy（兰心）AI 实验室个人作品站。首页由 3D 工作台、全息人物介绍、项目列表和联系区组成，原数字星球与艺廊保留在 `planet.html`。
+Lancy（兰心）AI 实验室个人作品站。首页由 3D 工作台、全息人物介绍、项目列表和联系区组成，右上角「数字星球」进入 [我的小宇宙](design/digital-planet/)。
 
 ## 项目介绍
 
@@ -42,16 +42,22 @@ Lancy（兰心）AI 实验室个人作品站。首页由 3D 工作台、全息�
 - 首屏和全息介绍共用固定画布。滚动进度控制转椅、坐立姿势和镜头，反向滚动可回到坐姿。首页在加载头像后单独调整后颈与发际线，原始 GLB 和艺廊比例保持不变。系统开启减少动态效果时跳过转场。
 - 调整模型和镜头时，同步更新 `images/home-*.webp` 静态预览。Urbanist 字体及其许可证位于 `vendor/`。
 
+## 数字星球
+
+- 首页与站点地图使用 `/design/digital-planet/`。`planet.html` 仅用于兼容旧链接，脚本跳转时保留查询参数和章节锚点。
+- 底部切换五幕，右上角菜单提供自由探索、艺廊、简历工作台、显示与声音以及视角控制。左上角品牌链接返回首页。
+- `design/digital-planet/controls.js` 统一管理实时和静态版的章节操作，`sample.js` 负责镜头和探索。可通过 `?detail=static#act-4` 检查静态版第四幕。详见[验收记录](design/digital-planet/design-qa.md)。
+
 ## 添加新项目
 
-在 `js/projects.js` 中新增项目配置，包括名称、链接、缩略图、功能、星球坐标和地点圈尺寸。页面会自动生成首页卡片、星球地点与底部实验索引。
+在 `js/projects.js` 中新增项目配置，首页据此生成项目卡片。数字星球中的作品链接在 `design/digital-planet/index.html` 单独维护。
 
 添加后同步更新：
 1. 新项目所在子站的 sitemap；主站 `sitemap.xml` 仅列出主域名页面
 2. `README.md` — 更新项目表格
-3. `index.html` 和 `planet.html` — 更新 JSON-LD 的 `ItemList` 与静态链接
+3. `index.html` — 更新 JSON-LD 的 `ItemList` 与静态链接
 
-设计稿保存在 `design/lancy-lab-ui-concept.svg`，Three.js 渲染逻辑位于 `js/planet.js`，项目面板与背景图切换位于 `js/app.js`。
+旧版星球的设计稿与脚本仍在仓库中，当前页面不再加载 `js/planet.js` 和 `js/app.js`。
 
 ## License
 

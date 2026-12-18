@@ -38,6 +38,50 @@ function resume(onApply) {
   };
 }
 
+// Both the WebGL story and its stills use the same navigation states.
+export function chapterControls(index,staticMode=false) {
+  const next = get("#next");
+  const label = index===4 ? (staticMode ? "回到开头" : "自由探索") :
+    index===1 ? "进入工作室" : "下一幕";
+  get(".stage").dataset.chapter = index;
+  get("#extra").hidden = staticMode || index!==2;
+  get("#edit").hidden = index!==3;
+  get("#skip").textContent = index===4 ? "回到开头" : "跳过故事";
+  next.setAttribute("aria-label",label);
+  next.title = label;
+  next.querySelector("span").textContent = label;
+  next.querySelector("span").hidden = !get("#extra").hidden || !get("#edit").hidden;
+  document.querySelectorAll(".chapter button").forEach((button,i) => {
+    if (i===index) button.setAttribute("aria-current","step");
+    else button.removeAttribute("aria-current");
+  });
+}
+
+function bindMenu() {
+  const menu = get("#menu");
+  const trigger = menu.querySelector("summary");
+  function dismiss() {
+    menu.open = false;
+    trigger.focus({preventScroll:true});
+  }
+  document.addEventListener("pointerdown",event => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener("focusin",event => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener("click",event => {
+    if (event.target.closest("nav a,nav button") && !event.target.closest(".view-tools")) dismiss();
+  },true);
+  window.addEventListener("keydown",event => {
+    if (menu.open && event.key==="Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dismiss();
+    }
+  },true);
+}
+
 export function controls({mode,apply,block,seek,sound}) {
   const options = get("#options"), editor = get("#editor");
   function open(dialog) {
@@ -52,6 +96,7 @@ export function controls({mode,apply,block,seek,sound}) {
       block(false);
     };
   }
+  bindMenu();
   resume(apply);
   get("#edit").onclick = () => open(editor);
   get("#settings").hidden = false;
@@ -86,7 +131,7 @@ export function entryPoint() {
 
 // No renderer is required for this path, including after a lost WebGL context.
 export function stills(sound,initial=entryPoint()) {
-  const stage = get(".stage"), poster = get("#poster");
+  const poster = get("#poster");
   const shots = ["orbit","shanghai","home","page","night"];
   const chapters = [...document.querySelectorAll(".chapter button")];
   document.documentElement.classList.remove("in-gallery","explore");
@@ -96,7 +141,7 @@ export function stills(sound,initial=entryPoint()) {
   get("#museum").hidden = get("#message").hidden = get("#stats").hidden = true;
   get(".zoom").hidden = true;
   get(".chapter").hidden = get(".actions").hidden = get("footer").hidden = poster.hidden = false;
-  get("#next span").hidden = true;
+  get("#atlas").hidden = get("#explore").hidden = get("#play").hidden = get(".view-tools").hidden = true;
   get("#leave").hidden = true;
   get("#next").hidden = false;
   let index = -1, distance;
@@ -104,22 +149,12 @@ export function stills(sound,initial=entryPoint()) {
     const n = Math.min(4,Math.max(0,Math.round(4*scrollY/distance)));
     if (index===n) return;
     index = n;
-    stage.dataset.chapter = n;
+    chapterControls(n,true);
     const id = "still-"+shots[n];
     poster.src = get("#"+id)?.textContent || id+".jpg";
     poster.alt = chapters[n].getAttribute("aria-label");
     sound.follow(n);
-    get("#skip").textContent = n===4 ? "回到开头" : "跳过故事";
-    get("#edit").hidden = n!==3;
-    get("#visit").hidden = n!==1;
-    const label = n===4 ? "回到开头" : "下一幕";
-    get("#next").setAttribute("aria-label",label);
-    get("#next").title = label;
-    chapters.forEach((b,i) => {
-      b.style.setProperty("--fill",i<=n ? "100%" : "0%");
-      if (i===n) b.setAttribute("aria-current","step");
-      else b.removeAttribute("aria-current");
-    });
+    chapters.forEach((b,i) => b.style.setProperty("--fill",i<=n ? "100%" : "0%"));
     try { history.replaceState({progress:n},""); } catch {}
   }
   function seek(i) {
@@ -133,8 +168,6 @@ export function stills(sound,initial=entryPoint()) {
   controls({mode:"static",apply:()=>{},block:()=>{},seek,sound});
   chapters.forEach((b,i) => { b.onclick = () => seek(i); });
   get("#next").onclick = () => seek((index+1)%5);
-  get("#reset").onclick = () => seek(0);
-  get("#visit").onclick = () => seek(2);
   window.addEventListener("scroll",show,{passive:true});
   window.addEventListener("resize",resize);
   document.addEventListener("visibilitychange",() => sound.pause(document.hidden));

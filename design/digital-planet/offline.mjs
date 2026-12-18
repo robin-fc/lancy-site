@@ -7,7 +7,7 @@ const read = path => readFileSync(path, "utf8");
 const encode = data => Buffer.from(data).toString("base64");
 const vendor = "../../vendor/";
 const imports = {};
-const asBare = js => js.replaceAll("?v=atlas\"", "\"").replace(/((?:from\s*|import\(\s*)["'])(?:\.\.\/\.\.\/(?:vendor|js)\/|\.\.\/vendor\/|\.\/)([\w.-]+\.js)(["'])/g, "$1$2$3");
+const asBare = js => js.replace(/\?v=(?:atlas6|nav1)(?=")/g, "").replace(/((?:from\s*|import\(\s*)["'])(?:\.\.\/\.\.\/(?:vendor|js)\/|\.\.\/vendor\/|\.\/)([\w.-]+\.js)(["'])/g, "$1$2$3");
 for (const name of ["gallery.js", "projects.js", "portrait.js"]) {
   imports[name] = "data:text/javascript;base64," + encode(asBare(read("../../js/" + name)));
 }
@@ -43,7 +43,7 @@ const orbit = embed("still-orbit", "still-orbit.jpg", "data:image/jpeg;base64,")
 for (const name of ["shanghai","home","page","night"]) {
   embed("still-" + name, "still-" + name + ".jpg", "data:image/jpeg;base64,");
 }
-const html = read("index.html").replaceAll("?v=atlas\"", "\"")
+const html = read("index.html").replace(/\?v=(?:atlas6|nav1)(?=")/g, "")
   .replace("url(still-orbit.jpg)", () => "url(" + orbit + ")")
   .replace('href="../../"', 'href="https://lancy.site/"')
   .replace('<link rel="stylesheet" href="sample.css">', () =>
